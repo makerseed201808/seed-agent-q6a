@@ -1,0 +1,72 @@
+partdown 2
+assembly "种子菌桌面终端" {
+  // The foot stands on the desk. Everything else hangs on the front frame, which leans back in the foot.
+  use foot = part("foot.part")
+  joint on_desk = fixed(world, foot.desk, same_way: true)
+  use front = part("front_frame.part")
+  joint in_foot = fixed(foot.body_seat, front.body, same_way: true)
+
+  // The real screen, from the maker's STEP file. Resistors and other tiny parts are left out.
+  // why: smtso_m2_5_3et[0] is the corner stud that the user's screen has lost.
+  // rough: the makers give no weights, so these densities are guesses that make the screen about 220 g and the board about 90 g.
+  use screen = assembly("screen7.step", material: ["Display module", 0.0023 g/mm3], without: [smtso_m2_5_3et[0], part_2_1_2_3_4_af0, part_7_1_2_af0, part_5_1_2_3_400, part_2_1_2_3_4_5_6_af0, part_7_1_2_3_4_af0, part_5_1_2_3_4_5_600, part_2_1_20001, part_5_1_2_a, part_7_af0, part_2_1_200, part_1_1_20001, part_3_1_2_a, extruded_174566, extruded_174961, extruded_175380, extruded_176064, cylinder, extruded_176894, extruded_177271, extruded_177643, extruded_178038, extruded_178513, extruded_178885, extruded_179313, extruded_179690, extruded_180644, extruded_181016, extruded_181608, extruded_181985, part_1_10001, part_3_1_a, part_2_100, sot23_5and6_00, sot23_5_14065_af0, extruded_277150, part_500, part_1_1_2_30001, part_4_a, extruded_326643, extruded_327124, extruded_327496, extruded_327909, extruded_328281, extruded_329758, extruded_330518, extruded_330895, extruded_333438, extruded_333815, extruded_336550, extruded_336927, part_1_1_2_3_40001, part_2_1_2_300, part_3_1_2_3_a, sod323, extruded_396200, extruded_396623, user_library_3225_1_1, user_library_3225_1_2, user_library_3225_1_3, user_library_3225_1_4, user_library_3225_1_5, solid_500212, solid_501327, solid_502377, solid_503633, sot_23, extruded_624029, extruded_624401, extruded_625150])
+  joint screen_seat = fixed(front.body, screen.world, same_way: true, offset_a: place(origin: [0, 1.9, 0], z: [0, -1, 0], x: [1, 0, 0]))
+
+  // The real Dragon Q6A, from Radxa's STEP file, on the four pillars behind the screen.
+  // why: the user's board has HDMI and Type-C at the top, so USB and Ethernet are at the right, seen from the front.
+  // why: the file's memory chip can't be read, so it is left out with the tiny parts.
+  use board = assembly("q6a.step", material: ["Circuit board", 0.0026 g/mm3], without: [emmc_13m5x18m5_p0m4_001_2_1_5_2, qfn12_0d5_2_4, c0402_4, osc_sm4_3d2x2d5_4, r0402_4, osc_sm4_2d0x1d6_4, sot23_6_4, tp050_4, sod_523_4, c1206_4, osc_sm4_2d5x2d0_4, sot_143_4, dfn10_0d5_3_4, qfn20_0d65_3_4, sot23_5_4, dfn8_0d5_2_4, xson10_0d5_1d1x2d6_4, sot563_4, wlcsp4_0d5_0d9_4, bga12_0d5_1d5_4, r1206_4, sot_23_4, sot_723_4, dfn6_0d65_2_4, cml_sm4_0d45_0d5_4, lc1210_4, l_2520_4, fb0402_4, fb0603_4, led_d0402_4, sod_123_4, c0201_4, c0805_4, tp0_5_4, r0201_4, l_2016_4, dfn1006_2l_4, sot_323_4, bga36_0d35_2d13_4, fowpsp60_0d35_3_4, part_2p0402r_4, part_2p0201r_4, c0603_4, pins_1_2, pins_2_2, pins_3_2, pins_4_2, pins_5_2, pins_6_2, pins_7_2, pins_8_2, pins_9_2, pins_10_2, pins_11_2, pins_12_2, pins_13_2, pins_14_2, pins_15_2, pins_16_2, pins_17_2, pins_18_2, pins_19_2, pins_20_2, pins_21_2, pins_22_2, pins_23_2, pins_24_2, pins_25_2, micro_rfb01_h10_01_3_2_2, micro_rfb01_s10_02_1_2_2, micro_rfb01_t00_03_3_2_2, audio_smd_pj_332d_6a_audio_sm_2, audio_smd_pj_332d_6a_audio_sm_3, audio_smd_pj_332d_6a_audio_sm_4, audio_smd_pj_332d_6a_audio_sm_5])
+  joint board_seat = fixed(front.body, board.world, same_way: true, offset_a: place(origin: [-99.42, 17.76, 53.11], z: [0, 1, 0], x: [1, 0, 0]))
+  use board_screws = part("screw_m25.part", copies: 4)
+  joint board_screw_a = fixed(front.board_a, board_screws[0].seat, same_way: true)
+  joint board_screw_b = fixed(front.board_b, board_screws[1].seat, same_way: true)
+  joint board_screw_c = fixed(front.board_c, board_screws[2].seat, same_way: true)
+  joint board_screw_d = fixed(front.board_d, board_screws[3].seat, same_way: true)
+
+  // The heatsink and fan on the main chip. Only their total height is known.
+  use cooler = part("fan_stack.part")
+  joint cooler_seat = fixed(front.body, cooler.seat, same_way: true, offset_a: place(origin: [cooler.chip_x, cooler.chip_y, cooler.chip_z], z: [0, 1, 0], x: [1, 0, 0]))
+
+  // Two clamp bars press the screen into the frame.
+  use left_bar = part("clamp_left.part")
+  use right_bar = part("clamp_right.part")
+  joint left_bar_seat = fixed(front.body, left_bar.body, same_way: true)
+  joint right_bar_seat = fixed(front.body, right_bar.body, same_way: true)
+  use foam = part("foam_pad.part", copies: 4)
+  joint foam_a = fixed(left_bar.top_pad, foam[0].seat, same_way: true)
+  joint foam_b = fixed(left_bar.low_pad, foam[1].seat, same_way: true)
+  joint foam_c = fixed(right_bar.top_pad, foam[2].seat, same_way: true)
+  joint foam_d = fixed(right_bar.low_pad, foam[3].seat, same_way: true)
+  use bar_inserts = part("insert_m3.part", copies: 4)
+  joint bar_inserts_in = fixed(front.bar_inserts, bar_inserts.top, same_way: true, offset_a: place(origin: [0, 0, -0.5], z: [0, 0, 1]))
+  use left_screws = part("screw_m3_flat.part", copies: 2)
+  use right_screws = part("screw_m3_flat.part", copies: 2)
+  joint left_screws_in = fixed(left_bar.heads, left_screws.seat, same_way: true)
+  joint right_screws_in = fixed(right_bar.heads, right_screws.seat, same_way: true)
+
+  // The back cover, its four screws and the two 1/4 inch nuts that the frame locks in.
+  use cover = part("back_cover.part")
+  joint cover_seat = fixed(front.body, cover.body, same_way: true)
+  use cover_inserts = part("insert_m3.part", copies: 4)
+  joint cover_inserts_in = fixed(front.cover_inserts, cover_inserts.top, same_way: true, offset_a: place(origin: [0, 0, -0.5], z: [0, 0, 1]))
+  use cover_screws = part("screw_m3_cap.part", copies: 4)
+  joint cover_screws_in = fixed(front.cover_inserts, cover_screws.seat, same_way: true, offset_a: place(origin: [0, 0, cover.seat_t], z: [0, 0, 1]))
+  use camera_nut = part("nut_quarter.part")
+  use tripod_nut = part("nut_quarter.part")
+  joint camera_nut_in = fixed(cover.camera_nut, camera_nut.seat, same_way: true)
+  joint tripod_nut_in = fixed(cover.tripod_nut, tripod_nut.seat, same_way: true)
+
+  // The foot is held by one screw into the tripod nut.
+  use foot_screw = part("screw_quarter.part")
+  joint foot_screw_in = fixed(foot.head_seat, foot_screw.seat, same_way: true)
+  use rubber = part("rubber_pad.part", copies: 4)
+  joint rubber_in = fixed(foot.pads, rubber.seat, offset_a: place(origin: [0, 0, -1], z: [0, 0, 1]))
+
+  fit bar_threads_l = threaded(left_screws, bar_inserts)
+  fit bar_threads_r = threaded(right_screws, bar_inserts)
+  fit cover_threads = threaded(cover_screws, cover_inserts)
+  fit bar_press = pressed(bar_inserts, front, by: 0.25)
+  fit cover_press = pressed(cover_inserts, front, by: 0.25)
+  fit board_threads = threaded(board_screws, screen.studs_m2_5xh10)
+  fit foot_thread = threaded(foot_screw, tripod_nut)
+}

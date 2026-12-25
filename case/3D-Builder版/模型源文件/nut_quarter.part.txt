@@ -1,0 +1,13 @@
+partdown 2
+part "1/4 英制六角螺母" {
+  material "304 stainless"
+  color "#b9bcc1"
+  bought
+  designation "ASME B18.2.2 1/4-20"
+  let n = 11.11 / 2
+  let k = 11.11 / sqrt(3)
+  sketch plan on xy { outline = polygon([[-n, -k / 2], [0, -k], [n, -k / 2], [n, k / 2], [0, k], [-n, k / 2]]) }
+  body = extrude(plan, 5.56, down: true)
+  bore = hole(body.top, at: [0, 0], thread: "1/4-20")
+  frame seat = place(body.top, at: [0, 0])
+}

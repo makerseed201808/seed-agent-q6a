@@ -1,0 +1,57 @@
+{
+ "title": "拎摄像头",
+ "format": "2.118",
+ "target": 2,
+ "body": "cover",
+ "dependsOn": [
+  "front"
+ ],
+ "partMaterial": "PLA",
+ "partMade": {
+  "formedBy": "",
+  "others": "d1tnyio84112976484:7oi8d,97019 nbyx8 a94n3 0.0624 311000 0 1.8 6.2 -2.5,cie9w,df8lx,h1fl7,h20r0,id7l8,ifmok,iwj12,lxl87,mhnau,ro785,sqmfl,wm5c7,xadss"
+ },
+ "partBox": [
+  [-67.9,14,-61],
+  [71.5,64.4,56]
+ ],
+ "partUp": [0,-0.309,0.951],
+ "down": [0,0,-1],
+ "seconds": 0,
+ "clamps": [
+  {
+   "name": "螺丝 1",
+   "faces": [
+    "driver_holes flat [0,1,0] from [-57.3,18,48.6] to [-51.1,18,54.8] 0t7z-c520-55-yb6d-subv-@h7p1"
+   ]
+  },
+  {
+   "name": "螺丝 2",
+   "faces": [
+    "driver_holes flat [0,1,0] from [54.7,18,48.6] to [60.9,18,54.8] 0t7z-rhkp-55-0634-vtz2-@h7p1"
+   ]
+  },
+  {
+   "name": "螺丝 3",
+   "faces": [
+    "driver_holes flat [0,1,0] from [-45.3,18,-59.8] to [-39.1,18,-53.6] 0t7z-r8c9-55-0634-vtz2-@h7p1"
+   ]
+  },
+  {
+   "name": "螺丝 4",
+   "faces": [
+    "driver_holes flat [0,1,0] from [42.7,18,-59.8] to [48.9,18,-53.6] 0t7z-em1k-55-yb6d-subv-@h7p1"
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "往上提",
+   "faces": [
+    "roof_nut flat [0,0,-1] from [14.32,14,52.8] to [25.68,27.15,52.8] 0t7z-lpm3-64-@elo5"
+   ],
+   "newtons": [0,0,20],
+   "torque_Nmm": [600,0,0]
+  }
+ ]
+}

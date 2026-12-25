@@ -1,0 +1,16 @@
+partdown 2
+part "1/4 英制圆头螺丝" {
+  material "304 stainless"
+  color "#a9adb3"
+  bought
+  designation "ASME B18.3 1/4-20 x 1/2 button head"
+  param long: length = 12.7 in 10..16 "长度"
+  sketch head_plan on xy { outline = circle(d: 11.1) }
+  head = extrude(head_plan, 3.35)
+  round_edge = fillet(edges(head.top, head.sides), 2.2)
+  sketch shank_plan on xy { outline = circle(d: 6.35) }
+  shank = extrude(shank_plan, long, down: true)
+  sketch key_plan on head.top { key = ngon(6, across: 3.97) }
+  key = cut(key_plan, depth: 2)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}

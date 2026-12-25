@@ -1,0 +1,59 @@
+partdown 2
+part "菌丘底座" {
+  use cover = part("back_cover.part")
+  use front = part("front_frame.part")
+  use cooler = part("fan_stack.part")
+  material "PLA"
+  color "#efe9dc"
+  made by print(walls: 3, infill: 20)
+  or made by print, material "PETG"
+
+  param tilt: angle = 18 in 12..22 "屏幕后仰角"
+  param foot_w: length = 140 in 110..168 "底座宽"
+  param foot_d: length = 126 in 100..140 "底座深"
+  param foot_h: length = 24 in 18..28 "底座高"
+  param lift: length = 77 in 75..82 "屏幕中心离桌面"
+  param gap: length = 0.3 in 0.2..0.6 "机身和底座的间隙"
+  param web: length = 3.2 in 2.8..4 "底座螺丝头下的厚度"
+
+  let cx = front.mid_x
+  // why: set back, so that a push on the top of the screen doesn't lift the front pads easily.
+  let cy = 25
+  // The cover's lower slope: where it starts, and how far it goes.
+  let slope = cooler.chip_z - cover.flat_h / 2 - (front.mid_z - front.out_h / 2)
+  let low = front.mid_z - front.out_h / 2
+  let c = cos(tilt)
+  let s = sin(tilt)
+
+  // A low pebble, like the mound that a mushroom grows from.
+  sketch mound_plan on xy { outline = rect(foot_w, foot_d, center: [cx, cy], corner: 50) }
+  mound = extrude(mound_plan, foot_h, draft: 24 deg)
+  soft_top = fillet(edges(mound.top, mound.sides), 8)
+
+  // The body's own profile, leaning back. It rests on its floor and its lower slope, like in a cradle.
+  frame side_plane = place(origin: [0, 0, lift], z: [1, 0, 0], x: [0, c, -s])
+  sketch cradle_plan on side_plane {
+    profile = polygon([[-front.lip_t - gap, low - gap], [cover.rear - slope + gap / 2, low - gap], [cover.rear + gap, low + slope - gap / 2], [cover.rear + gap, low + 80], [-front.lip_t - gap, low + 80]])
+  }
+  cradle = cut(cradle_plan)
+
+  // The 1/4-20 screw comes from below, square to the body's floor.
+  let sx = cover.tripod_x
+  let sy = cover.mount_y
+  let seat = low - gap - web
+  frame head_seat = place(origin: [sx, sy * c + seat * s, lift - sy * s + seat * c], z: [0, -s, -c], x: [1, 0, 0])
+  sketch shank_plan on head_seat { shank = circle(d: 6.8) }
+  screw_hole = cut(shank_plan)
+  // Cuts go against a frame's z, so this one points up into the foot.
+  frame head_up = place(origin: [sx, sy * c + seat * s, lift - sy * s + seat * c], z: [0, s, c], x: [1, 0, 0])
+  sketch head_plan on head_up { head = circle(d: 12.4) }
+  head_room = cut(head_plan, depth: 20)
+  // Four shallow seats for 10 x 2 mm rubber pads.
+  pad_seats = hole(mound.bottom, at: [[cx - 49, -14, 0], [cx + 49, -14, 0], [cx - 41, 74, 0], [cx + 41, 74, 0]], d: 10.4, depth: 1)
+  bottom_edge = chamfer(edges(mound.bottom, mound.sides), 0.6)
+
+  frame body_seat = place(origin: [0, 0, lift], z: [0, s, c], x: [1, 0, 0])
+  frame pads = axis(pad_seats, at: mound.bottom)
+  frame print_bed = place(mound.bottom, at: [0, 0])
+  frame desk = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

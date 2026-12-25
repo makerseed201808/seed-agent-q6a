@@ -1,0 +1,15 @@
+partdown 2
+part "M3 热熔螺母" {
+  material "360 brass"
+  color "#c9a14a"
+  bought
+  designation "M3 x 6 x 5"
+  // why: the user has M3 x 6 x 5 inserts, taken as length 6 and outside diameter 5.
+  // rough: the knurls and the lead-in are left out.
+  param od: length = 5 in 4..5.5 "外径"
+  param tall: length = 6 in 3..8 "长度"
+  sketch plan on xy { outline = circle(d: od) }
+  body = extrude(plan, tall)
+  bore = hole(body.top, at: [0, 0], thread: "M3")
+  frame top = place(body.top, at: [0, 0])
+}

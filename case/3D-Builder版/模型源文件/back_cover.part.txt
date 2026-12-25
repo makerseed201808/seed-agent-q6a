@@ -1,0 +1,174 @@
+partdown 2
+part "后盖" {
+  use front = part("front_frame.part")
+  use cooler = part("fan_stack.part")
+  material "PLA"
+  color "#d9794f"
+  made by print(walls: 4, infill: 30)
+  or made by print, material "PETG"
+
+  // why: the fan ends 58 behind the glass. Then 4 for air and 2.4 of wall.
+  param rear: length = 64.4 in 58..75 "后盖背面位置"
+  param wall: length = 2.4 in 2..3.2 "壁厚"
+  param base: length = 4 in 3..6 "底板和顶板厚度"
+  param body_w: length = 139.4 in 138..139.6 "机身宽度"
+  // The flat over the fan. From its edges, all four sides slope at 45 degrees, so it prints without support.
+  // why: wider than the 40 mm fan that is assumed, so that one of up to 60 mm would fit too.
+  param flat_w: length = 68 in 60..76 "风扇凸起宽"
+  param flat_h: length = 60 in 54..66 "风扇凸起高"
+  param slot_w: length = 3 in 2..3.4 "散热槽宽"
+  param rib_w: length = 2.4 in 2.2..4 "散热槽间筋宽"
+  // The 1/4-20 nut: 11.1 across flats, 5.6 thick.
+  param nut_slot: length = 11.35 in 11.1..11.8 "1/4 螺母槽宽"
+  // why: a tripod's screw stands out only about 5, so the nut has to sit close to the surface.
+  param nut_floor: length = 3.2 in 2.2..4 "1/4 螺母外侧的厚度"
+  param nut_h: length = 5.8 in 5.6..6.6 "1/4 螺母槽高"
+  param mount_y: length = 20.6 in 20..24 "1/4 螺母前后位置"
+  param tripod_x: length = 1.8 in -20..20 "底部 1/4 螺母左右位置"
+  // why: right of the middle, so that an angled HDMI plug has the full height above the board.
+  param camera_x: length = 20 in 19..32 "顶部 1/4 螺母左右位置"
+
+  param seat_t: length = 4 in 3..4.5 "后盖螺丝头下的厚度"
+  param port_low: length = -29.5 in -31..-29 "USB 和网口窗下沿"
+  param cable_x: length = 62.4 in 58..65 "触摸线槽外边"
+  param cable_y: length = 14 in 10..16 "触摸线槽深"
+  // The board's Type-C socket is at x = -29.6 and opens upwards at z = 26.9.
+  param power_x: length = -29.6 in -30.2..-29 "电源插头位置"
+  param bay_x0: length = -43 in -46..-40 "电源槽左边"
+  param bay_x1: length = -21.8 in -22.6..-21.4 "电源槽右边"
+  param bay_low: length = 30.9 in 30.4..33 "电源槽底"
+  param scoop_z: length = 40 in 38..44 "电源槽后开口下沿"
+
+  let y0 = front.rear_y
+  let cx = front.mid_x
+  let top = front.mid_z + front.out_h / 2
+  let low = front.mid_z - front.out_h / 2
+  let xl = cx - body_w / 2
+  let xr = cx + body_w / 2
+  let xn = front.port_x
+  let zn = front.port_z
+  let fx = cooler.chip_x
+  let fz = cooler.chip_z
+  // The flat's edges, and where each slope meets the outline.
+  let fx0 = fx - flat_w / 2
+  let fx1 = fx + flat_w / 2
+  let fz0 = fz - flat_h / 2
+  let fz1 = fz + flat_h / 2
+  let y_top = rear - (top - fz1)
+  let y_low = rear - (fz0 - low)
+  let y_left = rear - (fx0 - xl)
+  let y_right = rear - (xr - fx1)
+  // The slope's y at the height z is top_line - z above the fan, and low_line + z below it.
+  let top_line = rear + fz1
+  let low_line = rear - fz0
+
+  // Wide above, for the cables. Narrow below on one side, so that all four USB sockets and Ethernet reach the surface.
+  sketch outline_plan on xz(-y0) {
+    outline = polygon([[xl, low], [xn, low], [xn, zn], [xr, zn], [xr, top], [xl, top]], corner: [8, 3, 0, 5, 8, 8])
+  }
+  shell_body = extrude(outline_plan, rear - y0, down: true)
+
+  // Thick only where the fan is.
+  sketch slope_plan on yz {
+    profile = polygon([[y0, low], [y_low, low], [rear, fz0], [rear, fz1], [y_top, top], [y0, top]], corner: [0, 2, 1.5, 1.5, 2, 0])
+  }
+  slopes = cut(slope_plan, outside: true)
+  sketch side_slope_plan on xy {
+    profile = polygon([[xl, y0], [xl, y_left], [fx0, rear], [fx1, rear], [xr, y_right], [xr, y0]], corner: [0, 2, 1.5, 1.5, 2, 0])
+  }
+  side_slopes = cut(side_slope_plan, outside: true)
+
+  // One even wall, with a thicker solid floor and roof for the 1/4 inch nuts.
+  hollow = shell(open: shell_body.front, wall: wall)
+  sketch roof_plan on yz(xl + 9) { roof_slab = polygon([[y0, top - 1], [y_top - 1, top - 1], [y_top + 1.4, top - base], [y0, top - base]]) }
+  roof_slab = extrude(roof_plan, body_w - 18)
+  sketch floor_plan on yz(-46) { floor_slab = polygon([[y0, low + 1], [y_low - 1, low + 1], [y_low + 1.4, low + base], [y0, low + base]]) }
+  floor_slab = extrude(floor_plan, xn - 2 + 46)
+
+  // The touch cable leaves through this slot and goes straight into the upper USB pair.
+  // why: open towards the frame, so the cover goes on with the cable already plugged in.
+  // It runs into the window below, because a strip left between the two would be thin and snap off.
+  sketch cable_plan on xy(zn + wall + 1) { cable_slot = rect(cable_x - xn + wall + 1, cable_y + 5, center: [(cable_x + xn - wall - 1) / 2, y0 + (cable_y - 5) / 2], corner: [0, 0, 3, 0]) }
+  cable_slot = cut(cable_plan, depth: wall + 2)
+
+  // Four USB sockets and Ethernet: one large window, open towards the frame, so it prints without a bridge.
+  sketch port_plan on yz(xn + 6) { ports = rect(30, zn - port_low, center: [y0 - 5 + 30 / 2, (zn + port_low) / 2], corner: [0, 2, 2, 0]) }
+  port_window = cut(port_plan, depth: 12)
+
+  // Columns for the four M3 x 10 cover screws, which go into the frame's inserts.
+  sketch top_column_plan on yz(cx) {
+    top_column = polygon([[y0, front.screw_top - 4.8], [top_line - front.screw_top + 3.8, front.screw_top - 4.8], [y_top + 0.5, top - 1.5], [y0, top - 1.5]])
+  }
+  top_right = extrude(top_column_plan, 9.8, from: front.cover_top_dx - 4.9)
+  top_left = extrude(top_column_plan, 9.8, from: front.cover_top_dx - 4.9, down: true)
+  sketch low_column_plan on yz(cx) {
+    low_column = polygon([[y0, front.screw_low + 4.8], [low_line + front.screw_low + 3.8, front.screw_low + 4.8], [y_low + 0.5, low + 1.5], [y0, low + 1.5]])
+  }
+  low_right = extrude(low_column_plan, 9.8, from: front.cover_low_dx - 4.9)
+  low_left = extrude(low_column_plan, 9.8, from: front.cover_low_dx - 4.9, down: true)
+  let cover_screws = [[cx - front.cover_top_dx, front.screw_top], [cx + front.cover_top_dx, front.screw_top], [cx - front.cover_low_dx, front.screw_low], [cx + front.cover_low_dx, front.screw_low]]
+  sketch shank_plan on xz(-y0) { shanks = repeat(circle(d: 3.4), at: cover_screws) }
+  shank_holes = cut(shank_plan, depth: 10)
+  // Wide round holes lead the screwdriver down to the screw heads.
+  sketch driver_plan on xz(-(y0 + seat_t)) { drivers = repeat(circle(d: 6.2), at: cover_screws) }
+  driver_holes = cut(driver_plan, depth: 50)
+
+  // Blocks that hold the two 1/4-20 nuts. The frame closes their open end, so the nuts need no glue.
+  sketch roof_block_plan on yz(camera_x) { block = polygon([[y0, top - 12], [mount_y + 8.6, top - 12], [mount_y + 13, top - 7.6], [mount_y + 11, top - 5], [y_top, top - 2], [y0, top - 2]]) }
+  roof_block = extrude(roof_block_plan, 17, both: true)
+  // why: the lower block grows out of the floor at under 45 degrees, so no edge starts in mid-air when printed.
+  sketch floor_block_plan on yz(tripod_x) { block = polygon([[y0, low + 12], [mount_y + 8.6, low + 12], [mount_y + 13, low + 7.6], [mount_y + 16, low + 5], [y_low, low + 2], [y0, low + 2]]) }
+  floor_block = extrude(floor_block_plan, 17, both: true)
+  let n = nut_slot / 2
+  let k = nut_slot / sqrt(3)
+  sketch roof_nut_plan on xy(top - nut_floor) { slot_shape = polygon([[camera_x - n, y0 - 1], [camera_x + n, y0 - 1], [camera_x + n, mount_y + k / 2], [camera_x, mount_y + k], [camera_x - n, mount_y + k / 2]]) }
+  roof_nut = cut(roof_nut_plan, depth: nut_h)
+  sketch floor_nut_plan on xy(low + nut_floor + nut_h) { slot_shape = polygon([[tripod_x - n, y0 - 1], [tripod_x + n, y0 - 1], [tripod_x + n, mount_y + k / 2], [tripod_x, mount_y + k], [tripod_x - n, mount_y + k / 2]]) }
+  floor_nut = cut(floor_nut_plan, depth: nut_h)
+  camera_hole = hole(shell_body.side(outline.edge[4]), at: [camera_x, mount_y, top], d: 6.7, depth: 14)
+  tripod_hole = hole(shell_body.bottom, at: [tripod_x, mount_y, low], d: 6.7, depth: 14)
+
+  // The power slot: an ordinary Type-C plug goes in from above. It opens to the back, so fingers can reach the plug.
+  // why: its floor rises at 45 degrees, which prints without support and leaves room for the HDMI cable behind it.
+  let by = y0 + 12.4
+  sketch bay_block_plan on yz(bay_x0 - 1.8) {
+    block = polygon([[y0, bay_low - 1.8], [by + 1.6, bay_low - 1.8], [by + 1.6 + scoop_z - bay_low, scoop_z - 1.8], [top_line - scoop_z + 0.8, scoop_z - 1.8], [y_top + 0.2, top - 1.2], [y0, top - 1.2]])
+  }
+  bay_block = extrude(bay_block_plan, bay_x1 - bay_x0 + 3.6)
+  sketch bay_plan on yz(bay_x1) {
+    bay = polygon([[y0 + 1.6, bay_low], [by, bay_low], [by + scoop_z - bay_low, scoop_z], [rear + 5, scoop_z], [rear + 5, top + 5], [y0 + 1.6, top + 5]])
+  }
+  bay = cut(bay_plan, depth: bay_x1 - bay_x0)
+  sketch plug_hole_plan on xz(-(y0 + 1.6)) { opening = rect(14.4, 8, center: [power_x, bay_low]) }
+  plug_hole = cut(plug_hole_plan, depth: 10.8)
+
+  // Whatever the columns and blocks put outside the slopes goes away again.
+  trim_sides = cut(side_slope_plan, outside: true)
+
+  // The back grille has the outline of a mushroom, right over the fan. Solid spots tie the ribs together.
+  let pitch = (slot_w + rib_w) * sqrt(2)
+  sketch grille_plan on xz(-(rear - 4)) {
+    cap = path([fx - 30, fz + 1.5], arc([fx + 30, fz + 1.5], through: [fx, fz + 27]))
+    stem = rect(35, 30, center: [fx, fz - 12], corner: [8, 8, 0, 0])
+    spots = circle(d: 11, center: [fx, fz]) + circle(d: 8.5, center: [fx - 14, fz + 15]) + circle(d: 7, center: [fx + 6, fz + 20]) + circle(d: 8, center: [fx + 20, fz + 9])
+    stripes = repeat(rect(slot_w, 120, turn: 45 deg), at: row(from: [fx - 10 * pitch, fz], to: [fx + 10 * pitch, fz], count: 21))
+    grille = (round(cap, 3) + stem - spots) & stripes
+  }
+  grille = cut(grille_plan, depth: 6)
+
+  // Slanted slots in both side slopes let the warm air out, away from the fan.
+  sketch side_vent_plan on xz(-(y0 + 6)) {
+    left_field = rect(21, 58, center: [xl + 19, fz + 1], corner: 3)
+    right_field = rect(17, 13, center: [xr - 14.5, 39], corner: 3)
+    low_field = rect(8, 36, center: [xn - 6.4, 8], corner: 3)
+    left_stripes = repeat(rect(slot_w, 120, turn: 45 deg), at: row(from: [xl + 19 - 9 * pitch, fz], to: [xl + 19 + 9 * pitch, fz], count: 19))
+    right_stripes = repeat(rect(slot_w, 120, turn: -45 deg), at: row(from: [xr - 14.5 - 9 * pitch, 27], to: [xr - 14.5 + 9 * pitch, 27], count: 19))
+    vents = (left_field & left_stripes) + ((right_field + low_field) & right_stripes)
+  }
+  side_vents = cut(side_vent_plan, depth: 60)
+
+  frame body = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(shell_body.back, at: [fx, fz])
+  frame camera_nut = place(origin: [camera_x, mount_y, top - nut_floor], z: [0, 0, 1], x: [1, 0, 0])
+  frame tripod_nut = place(origin: [tripod_x, mount_y, low + nut_floor], z: [0, 0, -1], x: [1, 0, 0])
+}

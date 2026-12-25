@@ -1,0 +1,10 @@
+partdown 2
+part "防滑脚垫" {
+  material "Silicone" (density: 0.00115 g/mm3)
+  color "#6b6f76"
+  bought
+  designation "Self-adhesive silicone pad, 10 x 2 mm"
+  sketch plan on xy { outline = circle(d: 10) }
+  pad = extrude(plan, 2)
+  frame seat = place(pad.bottom, at: [0, 0])
+}

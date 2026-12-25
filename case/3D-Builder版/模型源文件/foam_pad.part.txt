@@ -1,0 +1,12 @@
+partdown 2
+part "泡棉垫" {
+  material "EVA foam" (density: 0.00012 g/mm3)
+  color "#6b6f76"
+  bought
+  designation "EVA foam tape, 1 mm thick"
+  // Drawn squeezed from 1 mm to 0.8. It stays clear of the corner stud.
+  param thick: length = 0.8 in 0.3..2 "压紧后的厚度"
+  sketch plan on xy { outline = rect(10, 10, center: [1.8, 0]) - circle(d: 7.4) - rect(6, 7.4, center: [-3, 0]) }
+  pad = extrude(plan, thick)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

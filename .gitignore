@@ -1,0 +1,20 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# 本机信息和密钥，绝不上传
+local.env
+config.json
+*.log
+photos/
+
+# 系统镜像、固件、厂家资料：体积大或版权归厂家，不放进仓库
+/images/
+/bios/
+/case/reference/
+
+# 外壳旧版本，只留在本机
+/case/*
+!/case/3D-Builder版/
+# 装配图每页的 PNG 和 PDF 内容相同，仓库里只放 PDF 和两张总览
+/case/3D-Builder版/装配步骤图/第*.png

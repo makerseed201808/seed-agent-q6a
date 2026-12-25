@@ -1,0 +1,1 @@
+{"views": [{"name": "爆炸图", "look": "home", "explode": 0.6}, {"name": "背面", "look": "back"}, {"name": "看内部", "look": "back", "ghost": true}]}

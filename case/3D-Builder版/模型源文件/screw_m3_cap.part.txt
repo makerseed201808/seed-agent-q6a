@@ -1,0 +1,15 @@
+partdown 2
+part "M3×10 内六角圆柱头螺丝" {
+  material "304 stainless"
+  color "#a9adb3"
+  bought
+  designation "ISO 4762 M3 x 10"
+  param long: length = 10 in 5..12 "长度"
+  sketch head_plan on xy { outline = circle(d: 5.5) }
+  head = extrude(head_plan, 3)
+  sketch shank_plan on xy { outline = circle(d: 3) }
+  shank = extrude(shank_plan, long, down: true)
+  sketch key_plan on head.top { key = ngon(6, across: 2.5) }
+  key = cut(key_plan, depth: 1.5)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}

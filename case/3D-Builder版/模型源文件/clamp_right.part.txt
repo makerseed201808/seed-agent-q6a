@@ -1,0 +1,63 @@
+partdown 2
+part "右压条" {
+  use front = part("front_frame.part")
+  material "PLA"
+  color "#efe9dc"
+  made by print(walls: 4, infill: 40)
+  or made by print, material "PETG"
+
+  param thick: length = 3 in 2.4..4 "压条厚度"
+  param inner_dx: length = 70 in 68..72 "压条内边离中心"
+  // why: the circuit board's back is 7.72 behind the glass front. The foam is 1 mm thick and squeezed to 0.8.
+  param foam: length = 0.8 in 0.3..2 "泡棉压紧后的厚度"
+  param board_back: length = 7.72 in 7..9 "屏幕电路板背面位置"
+
+  let s = 1
+  let rear = front.rear_y
+  let cx = front.mid_x
+  let foot_y = board_back + foam
+  let stud_x = cx + s * 78.4
+
+  // A bridge along the side of the frame, seen from outside as the shoulder.
+  sketch plate_plan on xz(-rear) {
+    whole = rect(front.out_w, front.out_h, center: [cx, front.mid_z], corner: front.corner_r)
+    side = rect(40, 200, center: [cx + s * (inner_dx + 20), 0])
+    outline = whole & side
+  }
+  plate = extrude(plate_plan, thick, down: true)
+
+  // A wing closes the back beside the four USB sockets and Ethernet, low enough for their plugs to pass over it.
+  let wing_x = front.port_x + 0.3
+  let bar_x = cx + inner_dx
+  sketch wing_plan on xz(-rear) {
+    whole = rect(front.out_w, front.out_h, center: [cx, front.mid_z], corner: front.corner_r)
+    side = rect(bar_x + 1 - wing_x, 200, center: [(bar_x + 1 + wing_x) / 2, front.port_z - 0.3 - 100])
+    outline = whole & side
+  }
+  wing = extrude(wing_plan, thick, down: true)
+
+  // Two feet reach down to the screen's corners. They press on the circuit board, around the corner studs.
+  sketch feet_plan on xz(-foot_y) {
+    top_foot = rect(11, 10.8, center: [cx + s * 76.6, 41.9], corner: 1)
+    low_foot = rect(9, 10.8, center: [cx + s * 77.6, -46.9], corner: 1)
+  }
+  feet = extrude(feet_plan, rear - foot_y + 0.5, down: true)
+
+  // why: no screen stud is used. The holes only clear them, so the lost one doesn't matter.
+  sketch stud_plan on xz(-foot_y) {
+    round_part = circle(d: 7.2, center: [stud_x, 0])
+    way_out = rect(8, 7.2, center: [stud_x + s * 4, 0])
+    studs = repeat(round_part + way_out, at: [[0, 42.2], [0, -46.91]])
+  }
+  stud_room = cut(stud_plan, depth: 3.4)
+
+  // Countersunk M3 x 10 screws into the frame's inserts.
+  screw_holes = hole(plate.back, at: [[cx + s * front.bar_dx, rear + thick, front.screw_top], [cx + s * front.bar_dx, rear + thick, front.screw_low]], d: 3.4, countersink_d: 6.4)
+  outer_edge = chamfer(edges(plate.back, plate.sides), 0.3)
+
+  frame body = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(plate.back, at: [0, 0])
+  frame heads = axis(screw_holes, at: plate.back)
+  frame top_pad = place(origin: [stud_x, foot_y, 42.2], z: [0, -1, 0], x: [-1, 0, 0])
+  frame low_pad = place(origin: [stud_x, foot_y, -46.91], z: [0, -1, 0], x: [-1, 0, 0])
+}

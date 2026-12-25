@@ -1,0 +1,15 @@
+partdown 2
+part "M2.5×5 螺丝（开发板）" {
+  material "304 stainless"
+  color "#a9adb3"
+  bought
+  designation "ISO 7380 M2.5 x 5"
+  sketch head_plan on xy { outline = circle(d: 4.5) }
+  head = extrude(head_plan, 1.5)
+  // rough: drawn at the thread's inner size, since the maker's file has real threads in the pillars.
+  sketch shank_plan on xy { outline = circle(d: 1.9) }
+  shank = extrude(shank_plan, 5, down: true)
+  sketch key_plan on head.top { key = ngon(6, across: 1.5) }
+  key = cut(key_plan, depth: 0.8)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}
