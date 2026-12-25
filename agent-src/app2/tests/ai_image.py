@@ -17,7 +17,7 @@ from PySide6.QtCore import QTimer  # noqa: E402
 import booth  # noqa: E402
 import main  # noqa: E402
 from brain import load_config  # noqa: E402
-from state import S, SHOTS  # noqa: E402
+from state import S  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("out")

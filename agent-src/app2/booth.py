@@ -230,9 +230,9 @@ class Booth(QObject):
                 if page == "home":
                     fs = one(m)
                     if fs:
-                        t_seen = time.time()
+                        t_seen = time.monotonic()
                         self.core.seen((float(fs[0].center[0]) / m.shape[1] - 0.5) * 2, (float(fs[0].center[1]) / m.shape[0] - 0.5) * 2)
-                    elif time.time() - t_seen > 2:
+                    elif time.monotonic() - t_seen > 2:
                         S.put(gazeX=0.0, gazeY=0.0)
                     continue
                 if page not in LIVE or S.get("shot") or S.get("stage") in ("alive", "choose"):
@@ -257,7 +257,7 @@ class Booth(QObject):
                     fs = [None]  # 涂鸦页对着的是纸，不找脸
                     self._plain(m, [])
                 if fs:
-                    self.core.last_person = time.time()
+                    self.core.last_person = time.monotonic()
             except Exception:
                 traceback.print_exc()
                 time.sleep(0.5)
@@ -501,8 +501,8 @@ class Booth(QObject):
         got, got2, both, items = [], [], [], []
         if pair:
             self.core.say("两个人一左一右站好，准备开始！", keep=True)
-            t0 = time.time()
-            while turn == self.turn and time.time() - t0 < 12 and (S.get("tip") or time.time() - t0 < 2.5):
+            t0 = time.monotonic()
+            while turn == self.turn and time.monotonic() - t0 < 12 and (S.get("tip") or time.monotonic() - t0 < 2.5):
                 time.sleep(0.1)
         first = ["laugh", "surprised", "pout"]  # 先来简单的
         rest = [n for n, _ in EXPR if n not in first]
@@ -517,10 +517,10 @@ class Booth(QObject):
             S.put(round=i + 1, target=n, targetName=names[n], left=1.0, score=0.0, score2=0.0)
             self.core.say(names[n] + "！", keep=True)
             time.sleep(1.1)
-            g["on"], t0, hold, LIMIT = True, time.time(), 0, 6.5
-            while turn == self.turn and time.time() - t0 < LIMIT:
+            g["on"], t0, hold, LIMIT = True, time.monotonic(), 0, 6.5
+            while turn == self.turn and time.monotonic() - t0 < LIMIT:
                 time.sleep(0.05)
-                S.put(left=round(1 - (time.time() - t0) / LIMIT, 2))
+                S.put(left=round(1 - (time.monotonic() - t0) / LIMIT, 2))
                 hold = hold + 1 if min(g["score"][:1 + pair]) > 0.86 else 0
                 if hold >= 5:
                     break

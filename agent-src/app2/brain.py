@@ -271,7 +271,7 @@ class CloudBrain:
 
     # ---------- 对话
     def respond(self, text, cancel):
-        if time.time() < self.offline_until:
+        if time.monotonic() < self.offline_until:
             yield from self.local.respond(text, cancel)
             return
         said = False
@@ -284,7 +284,7 @@ class CloudBrain:
                 raise
             print(f"[cloud-fallback] {e!r}", flush=True)
             if not isinstance(e, urllib.error.HTTPError):  # 真断网/超时才暂时停用云端；接口报错下次照常重试
-                self.offline_until = time.time() + OFFLINE_SECONDS
+                self.offline_until = time.monotonic() + OFFLINE_SECONDS
             yield ("tool", "云端连不上，改用本地大脑")
             yield from self.local.respond(text, cancel)
 

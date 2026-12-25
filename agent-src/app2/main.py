@@ -91,7 +91,7 @@ class App:
             if name == "snap":
                 self.win.setProperty("grabTo", str(ROOT / "screen.png"))
             elif name == "state":
-                now = time.time()
+                now = time.monotonic()
                 d = {k: S.get(k) for k in ("page", "stage", "phase", "busy", "error", "ask", "tip", "faces", "brain", "online", "booth", "aiPhotos", "aiLeft", "aiLimit", "cameraText", "round", "stars", "stars2")}
                 d |= {"touch_ago": round(now - self.core.last_touch), "person_ago": round(now - self.core.last_person), "talk_ago": round(now - self.core.last_talk), "shots": len(SHOTS.items)}
                 (ROOT / "state.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
@@ -103,13 +103,14 @@ class App:
 
 def main():
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    faulthandler.register(signal.SIGALRM, chain=True)  # 看门狗的闹钟响了：写下每个线程卡在哪一行，然后结束程序（见 core._tick）
     a = App()
     signal.signal(signal.SIGTERM, lambda *_: a.core.quit())
     t = QTimer(a.app, interval=500)
     t.timeout.connect(a.poll)
     t.start()
     code = a.app.exec()
-    faulthandler.cancel_dump_traceback_later()
+    signal.alarm(0)  # 正常退出，关掉看门狗
     NPU_LOCK.acquire(timeout=25)  # 等 NPU 把这次回答跑完再走：中途断开会弄坏模型引擎，本地大脑就再也起不来，只能重启板子
     os._exit(code)  # 后台线程都是守护线程，直接退出最干净
 

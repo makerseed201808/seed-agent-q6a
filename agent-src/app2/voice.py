@@ -234,12 +234,12 @@ class HybridMouth:
             with wave.open(str(f), "rb") as w:
                 return np.frombuffer(w.readframes(w.getnframes()), np.int16), w.getframerate()
         pcm = sr = None
-        if self.cloud and time.time() >= self.offline_until:
+        if self.cloud and time.monotonic() >= self.offline_until:
             try:
                 pcm, sr = self.cloud.synth(text)
             except Exception as e:
                 print(f"[tts-fallback] {e!r}", flush=True)
-                self.offline_until = time.time() + 60
+                self.offline_until = time.monotonic() + 60
         if pcm is None:
             pcm, sr = self.local.synth(text)
             keep = keep and not self.cloud  # 云端暂时失败时，不把本地声音当成云端声音存下来
@@ -334,9 +334,9 @@ class Speaker(threading.Thread):
                 env = [float(np.sqrt(np.mean((pcm[i:i + hop] / 32768.0) ** 2))) for i in range(0, len(pcm), hop)]
                 peak = max(env) or 1
                 self.proc = subprocess.Popen(["pw-play", f.name], stderr=subprocess.DEVNULL)
-                t0 = time.time()
+                t0 = time.monotonic()
                 while self.proc.poll() is None:
-                    k = int((time.time() - t0) * 30)
+                    k = int((time.monotonic() - t0) * 30)
                     self.on_level(min(1.0, env[k] / peak * 1.2) if k < len(env) else 0.0)
                     time.sleep(1 / 30)
             except Exception as e:

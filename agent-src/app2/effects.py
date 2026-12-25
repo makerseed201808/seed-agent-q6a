@@ -71,10 +71,10 @@ class Particles:
     """张开嘴巴，喷出小东西"""
 
     def __init__(self):
-        self.items, self.t, self.credit = [], time.time(), 0.0
+        self.items, self.t, self.credit = [], time.monotonic(), 0.0
 
     def step(self, faces, img):
-        now = time.time()
+        now = time.monotonic()
         dt, self.t = min(0.1, now - self.t), now
         for f in faces:
             if f.jaw > 0.32 and len(self.items) < 90:
@@ -253,7 +253,7 @@ _CURVE = np.clip(255 * (1 - np.exp(-np.arange(256) / 255 * 1.7)) / (1 - np.exp(-
 
 def skin_of(img, pts, fh):
     """脸颊的颜色"""
-    rad, (H, W) = max(2, int(fh * 0.025)), img.shape[:2]
+    rad = max(2, int(fh * 0.025))
     smp = [img[max(0, y - rad):max(0, y + rad), max(0, x - rad):max(0, x + rad)].reshape(-1, 3) for x, y in pts[CHEEKS].astype(int)]
     smp = [q for q in smp if len(q)] or [img.reshape(-1, 3)]
     return np.median(np.concatenate(smp), axis=0).astype(np.float32) + 1

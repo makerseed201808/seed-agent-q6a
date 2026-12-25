@@ -64,7 +64,7 @@ def generate(key, model, prompt, images=(), size="1280*720", negative="", extend
     body = {"model": model, "input": {"messages": [{"role": "user", "content": content}]}, "parameters": par}
     req = urllib.request.Request(API, data=json.dumps(body, ensure_ascii=False).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
-    t0 = time.time()
+    t0 = time.monotonic()
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -84,4 +84,4 @@ def generate(key, model, prompt, images=(), size="1280*720", negative="", extend
         img = cv2.imdecode(np.frombuffer(r.read(), np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise RuntimeError("返回的图片打不开")
-    return img, time.time() - t0
+    return img, time.monotonic() - t0

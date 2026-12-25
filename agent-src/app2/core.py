@@ -2,9 +2,9 @@
 
 界面不直接碰这里的线程，只看黑板 state.S；界面上的按钮调用下面带 @Slot 的函数。
 """
-import faulthandler
 import json
 import random
+import signal
 import socket
 import subprocess
 import threading
@@ -44,9 +44,9 @@ class Core(QObject):
         self.cfg = load_config()
         self.cam = camera
         self.turn = 0
-        self.last_talk = self.last_person = self.last_touch = time.time()
+        self.last_talk = self.last_person = self.last_touch = time.monotonic()
         self.person_since = self.last_greet = self.last_show = 0.0
-        self.beat = self.last_check = time.time()
+        self.beat = self.last_check = time.monotonic()
         self.mood_until = 0.0
         self.ears = self.mic = self.speaker = self.brain = self.mouth = None
         self.booth = None
@@ -125,7 +125,7 @@ class Core(QObject):
             if not (up and was):
                 for it in (self.brain, getattr(self.brain, "rescue", None), self.mouth):
                     if hasattr(it, "offline_until"):
-                        it.offline_until = 0.0 if up else time.time() + 40
+                        it.offline_until = 0.0 if up else time.monotonic() + 40
             was = up
             time.sleep(20 if up else 6)
 
@@ -152,7 +152,7 @@ class Core(QObject):
 
     def feel(self, mood, secs=6):
         S.put(mood=mood)
-        self.mood_until = time.time() + secs
+        self.mood_until = time.monotonic() + secs
 
     def act(self, kind, data):
         """工具箱的动作 → 界面"""
@@ -177,7 +177,7 @@ class Core(QObject):
         if S.get("phase") != "listening" or on or self.mic.mode == "handsfree":
             S.put(phase="speaking" if on else self._idle())
         if not on:
-            self.last_talk = time.time()
+            self.last_talk = time.monotonic()
 
     def _on_mic(self, v):
         if S.get("phase") == "listening":
@@ -219,13 +219,13 @@ class Core(QObject):
         if not ptt:
             ww = self.cfg["wake_words"]
             hit = next((w for w in ww if w in text), None)
-            awake = time.time() - self.last_talk < self.cfg["awake_seconds"]
+            awake = time.monotonic() - self.last_talk < self.cfg["awake_seconds"]
             if not hit and (not awake or len(text) < 3):
                 return
             if hit:
                 text = text.split(hit, 1)[1].strip(" ，,。.！!")
                 if not text:
-                    self.last_talk = time.time()
+                    self.last_talk = time.monotonic()
                     S.put(note="")
                     self.show("我在！", "happy")
                     self.say("我在！", keep=True)
@@ -240,7 +240,7 @@ class Core(QObject):
         if self.brain is None or not text:
             return
         self.interrupt()
-        self.last_talk = time.time()
+        self.last_talk = time.monotonic()
         if self.booth and self.booth.voice(text):  # 互动页面里的口令：「换成小兔子」「拍照」「返回」
             return
         if S.get("page") != "home":
@@ -256,14 +256,14 @@ class Core(QObject):
         cancel = lambda: turn != self.turn  # noqa: E731
         S.put(phase="thinking")
         split = SentenceSplitter(self.say)
-        t0, reply, tools, first = time.time(), "", [], None
+        t0, reply, tools, first = time.monotonic(), "", [], None
         try:
             for kind, val in self.brain.respond(text, cancel):
                 if cancel():
                     return
                 if kind == "text":
                     reply += val
-                    first = first or time.time() - t0
+                    first = first or time.monotonic() - t0
                     S.put(reply=reply)
                     split.feed(val)
                 elif kind == "tool":
@@ -272,7 +272,7 @@ class Core(QObject):
                 elif kind == "emotion":
                     self.feel(val)
             split.flush()
-            print(f"[turn] 工具={tools} 首字 {first or 0:.1f}s 共 {time.time() - t0:.1f}s", flush=True)
+            print(f"[turn] 工具={tools} 首字 {first or 0:.1f}s 共 {time.monotonic() - t0:.1f}s", flush=True)
         except Exception as e:
             print(f"[turn-error] {e!r}", flush=True)
             reply = reply or "哎呀，我的大脑卡了一下，再问我一次好吗？"
@@ -283,7 +283,7 @@ class Core(QObject):
             if not cancel():
                 S.put(tool="")
                 self._log("bot", reply)
-                self.last_talk = time.time()
+                self.last_talk = time.monotonic()
                 if not self.speaker.speaking():
                     S.put(phase=self._idle())
 
@@ -306,7 +306,7 @@ class Core(QObject):
         if S.get("phase") in ("speaking", "thinking"):
             self.interrupt()
             return
-        self.last_person = time.time()
+        self.last_person = time.monotonic()
         if S.get("phase") == "sleep":
             S.put(phase="idle")
             self.feel("surprised", 2)
@@ -318,14 +318,14 @@ class Core(QObject):
     # ---------------------------------------------------------------- 眼神、打瞌睡
     def seen(self, x, y):
         """画面线程告诉我：有人，在 (x, y) 方向（-1～1）"""
-        now = time.time()
+        now = time.monotonic()
         if now - self.last_person > 8:
             self.person_since = now
         self.last_person = now
         S.put(gazeX=round(x, 2), gazeY=round(y, 2))
 
     def touch(self):
-        self.last_touch = time.time()
+        self.last_touch = time.monotonic()
 
     def _booth_tick(self, now):
         """摊位模式：有人走近就打招呼，没人时自己表演，走开了就回主页"""
@@ -362,12 +362,12 @@ class Core(QObject):
                 QCoreApplication.exit(3)  # 不是 0，run.sh 就会再叫醒我
 
     def _tick(self):
-        now = time.time()
+        now = time.monotonic()
         if S.get("booted") and now - self.beat > 2:
-            # 看门狗：界面 25 秒没有动静，就把每个线程卡在哪里写进日志，然后退出，run.sh 会把我重新叫醒。
-            # 它是 C 写的，Python 的锁被卡住时也能动，所以不能换成 Python 线程
+            # 看门狗：界面 25 秒没有动静，闹钟就会响。main.py 里登记过：先把每个线程卡在哪里写进日志，再结束程序，run.sh 会把我重新叫醒。
+            # 闹钟在系统内核里，Python 的锁被卡住时也能响；开机后联网对时、时间突然往前跳，它也不会误响
             self.beat = now
-            faulthandler.dump_traceback_later(25, exit=True)
+            signal.alarm(25)
         if S.get("booth") and S.get("booted") and self.booth:
             self._booth_tick(now)
         elif S.get("page") not in ("home", "settings") and self.booth and now - max(self.last_touch, self.last_talk, self.last_person) > 300:

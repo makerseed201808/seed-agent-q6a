@@ -50,13 +50,13 @@ class Share:
         ip = lan_ip()
         if not ip:
             return None
-        token, until = secrets.token_urlsafe(9).replace("-", "x").replace("_", "y"), time.time() + MINUTES * 60
+        token, until = secrets.token_urlsafe(9).replace("-", "x").replace("_", "y"), time.monotonic() + MINUTES * 60
 
         class H(http.server.BaseHTTPRequestHandler):
             timeout = 10
 
             def do_GET(self):
-                ok = time.time() < until
+                ok = time.monotonic() < until
                 if ok and self.path == f"/{token}":
                     body, kind = PAGE.format(t=token).encode(), "text/html; charset=utf-8"
                 elif ok and self.path == f"/{token}.jpg":

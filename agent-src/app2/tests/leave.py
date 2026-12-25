@@ -66,7 +66,7 @@ def app():
     def tired():
         core.REST_MB = 1
         c = a.core
-        c.last_touch = c.last_talk = c.last_person = c.last_check = 0
+        c.last_touch = c.last_talk = c.last_person = c.last_check = -1e6
 
     if sys.argv[1] == "quit":
         QTimer.singleShot(3000, talk)

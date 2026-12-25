@@ -143,7 +143,7 @@ class Camera(threading.Thread):
                 cap.release()
                 cap = None
                 continue
-            now = time.time()
+            now = time.monotonic()
             if now - last < 1 / self.fps - 0.012:
                 continue
             last = now
