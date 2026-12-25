@@ -2,7 +2,10 @@
 
 耳朵：麦克风(arecord→PipeWire) → Silero VAD(判断有没有人说话) → SenseVoice 语音识别(中英粤日韩, 还能听出情绪)
 嘴巴：云端模式用阿里云 CosyVoice；离线/失败时用 Matcha 中英文语音合成(sherpa-onnx，CPU)。→ pw-play 播放(HDMI 显示器喇叭)
+      互动页面里的固定台词合成一次就存到 cache/tts/，以后秒播，断网也有同样的声音。
+音效：快门、倒数、成功这些声音用代码算出来，不用素材文件。
 """
+import hashlib
 import queue
 import re
 import subprocess
@@ -20,6 +23,7 @@ AGENT = HOME / "Desktop/agent"
 SV = AGENT / "models/sensevoice"
 VAD_MODEL = AGENT / "models/silero_vad.onnx"
 TTS_DIR = HOME / "Desktop/tts/voices/matcha-zh_en"
+CACHE = AGENT / "cache/tts"
 EN_LEXICON = AGENT / "models/lexicon-en.txt"  # 英文单词音标缓存（自动增长）
 SR = 16000
 
@@ -206,7 +210,7 @@ class HybridMouth:
 
     def configure(self, cfg):
         c = cfg.get("cloud", {})
-        if cfg.get("brain") == "cloud" and c.get("api_key") and c.get("tts_voice"):
+        if cfg.get("brain") == "cloud" and c.get("api_key") and c.get("tts_voice") and "dashscope" in c.get("base_url", ""):
             self.cloud = CloudMouth(c["api_key"], c.get("tts_model", "cosyvoice-v2"), c["tts_voice"])
         else:
             self.cloud = None
@@ -215,14 +219,38 @@ class HybridMouth:
     def name(self):
         return f"CosyVoice · {self.cloud.voice}" if self.cloud else "Matcha（本地）"
 
-    def synth(self, text):
+    def _file(self, text):
+        who = self.cloud.voice if self.cloud else "matcha"
+        return CACHE / f"{hashlib.md5((who + text).encode()).hexdigest()}.wav"
+
+    def cached(self, text):
+        return self._file(clean_for_speech(text)).exists()
+
+    def synth(self, text, keep=False):
+        """keep=True：固定台词，合成一次就存起来"""
+        text = clean_for_speech(text)
+        f = self._file(text)
+        if keep and f.exists():
+            with wave.open(str(f), "rb") as w:
+                return np.frombuffer(w.readframes(w.getnframes()), np.int16), w.getframerate()
+        pcm = sr = None
         if self.cloud and time.time() >= self.offline_until:
             try:
-                return self.cloud.synth(text)
+                pcm, sr = self.cloud.synth(text)
             except Exception as e:
                 print(f"[tts-fallback] {e!r}", flush=True)
                 self.offline_until = time.time() + 60
-        return self.local.synth(text)
+        if pcm is None:
+            pcm, sr = self.local.synth(text)
+            keep = keep and not self.cloud  # 云端暂时失败时，不把本地声音当成云端声音存下来
+        if keep:
+            CACHE.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(f), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(sr)
+                w.writeframes(pcm.tobytes())
+        return pcm, sr
 
 
 def clean_for_speech(text):
@@ -243,10 +271,10 @@ class Speaker(threading.Thread):
         self.busy = False
         self.synthing = False
 
-    def say(self, sentence):
+    def say(self, sentence, keep=False):
         s = clean_for_speech(sentence)
         if re.search(r"[\w一-鿿]", s):
-            self.q.put((self.gen, s))
+            self.q.put((self.gen, s, keep))
 
     def stop(self):
         self.gen += 1
@@ -264,14 +292,14 @@ class Speaker(threading.Thread):
 
     def _synth_loop(self):
         while True:
-            gen, text = self.q.get()
+            gen, text, keep = self.q.get()
             if gen != self.gen:
                 continue
             self.synthing = True
             if not self.busy:
                 self.on_state(True)
             try:
-                pcm, sr = self.mouth.synth(text)
+                pcm, sr = self.mouth.synth(text, keep)
                 if gen == self.gen:
                     self.ready.put((gen, pcm, sr))
             except Exception as e:
@@ -346,3 +374,58 @@ class SentenceSplitter:
         if self.buf.strip():
             self.emit(self.buf)
         self.buf = ""
+
+
+# ---------------------------------------------------------------- 音效
+class Sfx:
+    """第一次用到时算好存成 wav，之后直接播放"""
+    SR = 32000
+
+    def __init__(self):
+        self.dir = AGENT / "cache/sfx"
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    def _tone(self, freqs, secs, decay, gain=0.5, kind="sine"):
+        t = np.arange(int(self.SR * secs)) / self.SR
+        x = sum(np.sin(2 * np.pi * f * t) + (0.25 * np.sin(4 * np.pi * f * t) if kind == "bell" else 0) for f in freqs)
+        return gain * x / len(freqs) * np.exp(-t * decay) * np.minimum(1, t * 400)
+
+    def _seq(self, notes, step, decay=9, gain=0.45):
+        n = int(self.SR * step)
+        out = np.zeros(n * len(notes) + int(self.SR * 0.5))
+        for i, f in enumerate(notes):
+            y = self._tone([f], 0.5, decay, gain, "bell")
+            out[i * n:i * n + len(y)] += y
+        return out
+
+    def _make(self, name):
+        sr, rng = self.SR, np.random.default_rng(1)
+        if name == "tick":
+            return self._tone([880], 0.16, 26, 0.5, "bell")
+        if name == "shutter":  # 咔嚓：两段很短的噪声
+            t = np.arange(int(sr * 0.2)) / sr
+            n = rng.standard_normal(len(t))
+            return 0.55 * n * (np.exp(-t * 130) + 0.8 * np.where(t > 0.075, np.exp(-(t - 0.075) * 95), 0))
+        if name == "pop":
+            t = np.arange(int(sr * 0.13)) / sr
+            return 0.5 * np.sin(2 * np.pi * (420 * t + 2300 * t * t)) * np.exp(-t * 26)
+        if name == "good":
+            return self._seq([784, 988, 1319], 0.09)
+        if name == "miss":
+            return self._seq([523, 440], 0.14, 8, 0.32)
+        if name == "win":
+            return self._seq([523, 659, 784, 1047, 784, 1047], 0.11)
+        if name == "magic":
+            return self._seq([1047, 1319, 1568, 2093, 2637], 0.07, 7, 0.28)
+        raise KeyError(name)
+
+    def play(self, name):
+        f = self.dir / f"{name}.wav"
+        if not f.exists():
+            y = (np.clip(self._make(name), -1, 1) * 32767).astype(np.int16)
+            with wave.open(str(f), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(self.SR)
+                w.writeframes(y.tobytes())
+        subprocess.Popen(["pw-play", str(f)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

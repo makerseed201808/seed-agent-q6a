@@ -7,15 +7,15 @@
 两种大脑都逐步产出事件：("text", 文字片段) / ("tool", 工具名) / ("emotion", 表情)
 """
 import json
+import os
 import re
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from datetime import datetime
-
-from tools import PHOTOS, jpeg_b64, now_text, route, template, vlm_chat
+import cloud_image
+from tools import APPS, app_route, jpeg_b64, now_text, route, template, vlm_chat, vlm_state
 
 CONFIG = Path.home() / "Desktop/agent/config.json"
 
@@ -24,7 +24,7 @@ PERSONA = ("你是「种子菌」，一个住在屏幕里的小机器人，是�
            "先直接回答对方的问题，不要每次都打招呼或自我介绍。每次回答不超过3句话，必要时反问一个小问题引导思考。不要使用表情符号和markdown。")
 
 CLOUD_EXTRA = ("你运行在瑞莎 Radxa Dragon Q6A 开发板上（高通 QCS6490），有摄像头、屏幕和喇叭，没有手脚。"
-               "你可以使用工具：用摄像头看东西(look)、数物体(count_objects)、拍照(take_photo)、查看自己的状态(system_status)、"
+               "你可以使用工具：用摄像头看东西(look)、数物体(count_objects)、打开互动应用(open_app)、查看自己的状态(system_status)、"
                "改变表情(set_emotion)、跳舞(dance)，还能联网搜索(bailian_web_search)。"
                "凡是涉及新闻、天气、比赛、价格、最新事件等实时信息，必须先联网搜索再回答，不能凭记忆编造；"
                "问到画面、身体状态时必须调用对应工具获取真实数据。搜索结果要用自己的话简短总结，只说最重要的一两点。"
@@ -32,8 +32,11 @@ CLOUD_EXTRA = ("你运行在瑞莎 Radxa Dragon Q6A 开发板上（高通 QCS649
 
 DEFAULT_CONFIG = {
     "brain": "local",
-    "cloud": {"base_url": "https://api.deepseek.com/v1", "api_key": "", "model": "deepseek-chat", "vision_model": "",
-              "image_model": "", "tts_model": "cosyvoice-v2", "tts_voice": ""},
+    "cloud": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "api_key": "", "model": "qwen-plus",
+              "vision_model": "qwen3-vl-plus", "image_model": "wan2.7-image", "tts_model": "cosyvoice-v2", "tts_voice": "longxiaochun_v2"},
+    "ai_photos": False,  # 老师开关：打开后，每次点「同意」，照片才会发到云端画图
+    "ai_daily_limit": 300,  # 每天最多画多少张（wan2.7-image 约 0.2 元一张），防止活动时超支
+    "booth_mode": False,  # 摊位模式：没人时自动回主页，退出和设置要老师验证，作品 30 分钟后自动删除
     "persona": PERSONA,
     "wake_words": ["种子菌", "种子君", "种子军", "种子俊", "中子菌", "钟子军", "钟子菌", "种子军儿", "种子菌儿", "肿子菌"],
     "awake_seconds": 20,
@@ -42,15 +45,6 @@ DEFAULT_CONFIG = {
         {"name": "联网搜索", "url": "https://dashscope.aliyuncs.com/api/v1/mcps/WebSearch/mcp", "auth": "cloud_key"},
     ],
 }
-
-CLOUD_PRESETS = {
-    "DeepSeek": ("https://api.deepseek.com/v1", "deepseek-chat"),
-    "通义千问": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen3-vl-plus"),  # 地址, 对话模型, 视觉模型
-    "Kimi": ("https://api.moonshot.cn/v1", "moonshot-v1-8k"),
-    "智谱 GLM": ("https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
-    "OpenAI": ("https://api.openai.com/v1", "gpt-4o-mini"),
-}
-
 
 def load_config():
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
@@ -65,8 +59,13 @@ def load_config():
 
 
 def save_config(cfg):
-    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-    CONFIG.chmod(0o600)  # 里面可能有 API key
+    """先写新文件，再整个替换：写到一半断电，原来的设置和密钥也不会丢"""
+    new = CONFIG.with_name("config.json.new")
+    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # 0600：里面有 API key
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(new, CONFIG)
 
 
 def guess_emotion(text):
@@ -84,14 +83,25 @@ def guess_emotion(text):
 class LocalBrain:
     name = "本地 · NPU Qwen3.5-0.8B"
 
-    def __init__(self, cfg, toolbox):
-        self.cfg, self.tb = cfg, toolbox
+    def __init__(self, cfg, toolbox, rescue=None):
+        self.cfg, self.tb, self.rescue = cfg, toolbox, rescue
         self.history = []
+
+    def _asleep(self, text, cancel):
+        """NPU 里的大脑没醒：填过密钥就先用云端顶上，没有就老实说"""
+        if self.rescue:
+            yield ("tool", "本地大脑还没醒，这次用云端")
+            yield from self.rescue.respond(text, cancel)
+        else:
+            yield ("text", "我的本地大脑还没醒，先点右边的小卡片玩一玩吧！")
 
     def respond(self, text, cancel):
         persona = self.cfg["persona"]
         tool = route(text)
         reply = ""
+        if tool in ("look", None) and vlm_state() != "ready":
+            yield from self._asleep(text, cancel)
+            return
         if tool == "time":
             yield ("tool", "看时钟")
             reply = f"现在是{now_text()}。"
@@ -101,11 +111,12 @@ class LocalBrain:
             self.tb.dance()
             reply = template("dance")
             yield ("text", reply)
-        elif tool == "photo":
-            yield ("tool", "拍照")
-            self.tb.take_photo()
-            reply = template("photo")
+        elif tool == "app":
+            app = app_route(text)
+            yield ("tool", f"打开{APPS[app]}")
+            reply = template("app")
             yield ("text", reply)
+            self.tb.open_app(app)
         elif tool == "status":
             yield ("tool", "系统状态")
             reply = "报告！" + self.tb.system_status().split("硬件")[0] + "我状态很好，随时可以陪你做实验！"
@@ -139,9 +150,9 @@ class LocalBrain:
             self.history = self.history[-8:]
 
 
-TOOL_LABELS = {"draw_picture": "画画（通义万相）", "look": "看一看（云端视觉）", "count_objects": "数一数（YOLO）", "take_photo": "拍照",
+TOOL_LABELS = {"draw_picture": "画画", "look": "看一看", "count_objects": "数一数", "open_app": "打开互动应用",
                "system_status": "系统状态", "set_emotion": "换表情", "dance": "跳舞"}
-FAST_LOCAL = ("time", "dance", "photo", "status", "count")  # 这些问题本地工具秒答且准确，不必上云
+FAST_LOCAL = ("time", "dance", "app", "status", "count")  # 这些问题本地工具秒答且准确，不必上云
 DRAW_RE = re.compile(r"(帮我|给我|请你?|你能|能不能|可以)?画(一|个|张|幅|只|朵|条|座|出|画)|画画")
 DRAW_SCHEMA = {"type": "function", "function": {
     "name": "draw_picture",
@@ -150,6 +161,7 @@ DRAW_SCHEMA = {"type": "function", "function": {
         "prompt": {"type": "string", "description": "画面的详细中文描述，包括主体、场景、风格（默认明亮的儿童绘本风格）"}},
         "required": ["prompt"]}}}
 NEEDS_LLM = re.compile(r"天气|气温|下雨|新闻|热搜|最新|比赛|比分|股|价格|多少钱|搜|查一下|查查|地震|台风|世界|国家|中国|地球|宇宙|为什么|怎么|如何|历史")
+NO_PAPER = "今天的画纸用完啦，明天再来吧。"
 OFFLINE_SECONDS = 60  # 云端失败后，这段时间内直接用本地，不再每次等超时
 
 
@@ -162,7 +174,7 @@ class CloudBrain:
         self.url = self.base + "/chat/completions"
         self.key, self.model = c["api_key"], c["model"]
         self.vision_model = c.get("vision_model") or ""
-        self.image_model = c.get("image_model") or ""
+        self.image_model = (c.get("image_model") or "") if "dashscope" in self.base else ""  # 画图接口是百炼专用的
         self.name = f"云端 · {self.model}"
         self.local = LocalBrain(cfg, toolbox)  # 断网/接口出错时的备用大脑
         self.hub = None
@@ -205,10 +217,14 @@ class CloudBrain:
 
     # ---------- 云端看图
     def _vision_msgs(self, question, persona):
-        frame, _ = self.tb.eyes.latest()
+        frame = self.tb.cam.latest()
         if frame is None:
             return None
-        self.tb.act("photo_preview", frame)
+        if self.cfg.get("booth_mode"):  # 摆摊时镜头前是陌生人：人脸先打码，再发到云端
+            from vision import hide_faces
+            frame = hide_faces(frame)
+            question += "（人脸打了马赛克是为了保护隐私，不用提这件事。）"
+        self.tb.act("seen", frame)
         content = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + jpeg_b64(frame, 768)}},
                    {"type": "text", "text": question}]
         return ([{"role": "system", "content": persona}] if persona else []) + [{"role": "user", "content": content}]
@@ -220,32 +236,22 @@ class CloudBrain:
             return
         yield from self._text_stream(msgs, cancel, model=self.vision_model, max_tokens=200)
 
-    # ---------- 云端画画（通义万相，异步任务）
+    # ---------- 云端画画
     def draw(self, prompt, cancel=lambda: False):
-        api = "https://dashscope.aliyuncs.com/api/v1"
-        auth = {"Authorization": f"Bearer {self.key}"}
-        body = {"model": self.image_model, "input": {"prompt": prompt}, "parameters": {"size": "1024*1024", "n": 1}}
-        req = urllib.request.Request(api + "/services/aigc/text2image/image-synthesis",
-                                     data=json.dumps(body, ensure_ascii=False).encode(),
-                                     headers={**auth, "Content-Type": "application/json", "X-DashScope-Async": "enable"})
-        with urllib.request.urlopen(req, timeout=15) as r:
-            tid = json.load(r)["output"]["task_id"]
-        t0 = time.time()
-        while time.time() - t0 < 120:
-            time.sleep(1.5)
-            if cancel():
-                return None
-            with urllib.request.urlopen(urllib.request.Request(f"{api}/tasks/{tid}", headers=auth), timeout=15) as r:
-                out = json.load(r)["output"]
-            if out["task_status"] == "SUCCEEDED":
-                PHOTOS.mkdir(parents=True, exist_ok=True)
-                f = PHOTOS / f"draw_{datetime.now():%Y%m%d_%H%M%S}.png"
-                urllib.request.urlretrieve(out["results"][0]["url"], f)
-                self.tb.act("picture", str(f))
-                return f
-            if out["task_status"] in ("FAILED", "CANCELED", "UNKNOWN"):
-                raise RuntimeError(out.get("message") or out["task_status"])
-        raise TimeoutError("画图超时")
+        if cloud_image.left_today(self.cfg) <= 0:
+            raise RuntimeError(NO_PAPER)
+        img, _ = cloud_image.generate(self.key, self.image_model, prompt + "。画面里没有文字。", size="1280*720")
+        cloud_image.used_today(1)
+        if cancel():
+            return False
+        self.tb.act("picture", img)
+        return True
+
+    # ---------- 一问一答（编漫画、改写提示词用），不进入对话记录
+    def once(self, prompt, max_tokens=700):
+        body = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 1.1}
+        with self._post(body, timeout=25) as r:
+            return json.load(r)["choices"][0]["message"]["content"]
 
     def call_tool(self, name, args, cancel):
         if name == "draw_picture":
@@ -291,12 +297,14 @@ class CloudBrain:
         reply = ""
         if self.image_model and DRAW_RE.search(text):
             prompt = re.sub(r"^.*?(帮我|给我|请你?|你能|能不能|可以)?画", "", text, count=1).strip("，。！？,.!? ") or text
-            yield ("tool", f"画画（通义万相）：{prompt}")
+            yield ("tool", f"画画：{prompt}")
+            if cloud_image.left_today(self.cfg) <= 0:
+                yield ("text", NO_PAPER)
+                return
             first = "好呀，我来画，等我十秒左右哦！"
             yield ("text", first)
             try:
-                f = self.draw(prompt + "，明亮温暖的儿童绘本风格", cancel)
-                if f is None:
+                if not self.draw(prompt + "，明亮温暖的儿童绘本风格", cancel):
                     return
                 yield ("emotion", "happy")
                 reply = first + "画好啦！你看看像不像你想的那样？"
@@ -308,7 +316,7 @@ class CloudBrain:
             self.history.append((text, reply))
             return
         if tool == "look" and self.vision_model:
-            yield ("tool", "看一看（云端视觉）")
+            yield ("tool", "看一看")
             try:
                 for piece in self.cloud_look(text + "（请用简短的中文回答，不超过3句话）", cancel, persona=persona):
                     reply += piece
@@ -368,16 +376,5 @@ class CloudBrain:
 
 
 def make_brain(cfg, toolbox):
-    if cfg.get("brain") == "cloud" and cfg["cloud"].get("api_key"):
-        return CloudBrain(cfg, toolbox)
-    return LocalBrain(cfg, toolbox)
-
-
-def test_cloud(base_url, api_key, model):
-    """设置界面里的「测试连接」"""
-    req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions",
-                                 data=json.dumps({"model": model, "messages": [{"role": "user", "content": "用一句话打个招呼"}],
-                                                  "max_tokens": 40}).encode(),
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)["choices"][0]["message"]["content"]
+    cloud = CloudBrain(cfg, toolbox) if cfg["cloud"].get("api_key") else None
+    return cloud if cloud and cfg.get("brain") == "cloud" else LocalBrain(cfg, toolbox, cloud)

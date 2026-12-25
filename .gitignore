@@ -7,6 +7,12 @@ local.env
 config.json
 *.log
 photos/
+works/
+cache/
+*.request
+screen.png
+state.json
+seed.log*
 
 # 系统镜像、固件、厂家资料：体积大或版权归厂家，不放进仓库
 /images/
