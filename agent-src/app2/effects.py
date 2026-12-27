@@ -735,6 +735,32 @@ def cut_doodle(bgr):
     return QImage(out.data, out.shape[1], out.shape[0], out.shape[1] * 4, QImage.Format_ARGB32_Premultiplied).copy()
 
 
+def before_after(before, after):
+    """左边是 AI 画的插画，右上角是拍到的原图，一眼就能对照 → 1920x1080"""
+    q = logo_like(ASSETS / "home.jpg").convertToFormat(QImage.Format_RGB32)
+    p = _painter(q)
+    W, white = 1480, QColor("#ffffff")
+    h, w = after.shape[:2]
+    cw, ch = min(w, h * W / 1080), min(h, w * 1080 / W)  # 比例差一点点就裁边，不拉伸
+    p.drawImage(QRectF(0, 0, W, 1080), to_qimage(after), QRectF((w - cw) / 2, (h - ch) / 2, cw, ch))
+    p.fillRect(QRectF(W, 0, 14, 1080), white)
+    pose = _pose("laugh")
+    pw = 500 * pose.width() / max(1, pose.height())
+    p.drawImage(QRectF(1707 - pw / 2, 550, pw, 500), pose)
+    h, w = before.shape[:2]
+    iw, ih = 360, 360 * h / w
+    p.translate(1707, 300)
+    p.rotate(3)
+    p.fillRect(QRectF(-iw / 2 - 14, -ih / 2 - 14, iw + 28, ih + 92), QColor(22, 18, 31, 40))
+    p.fillRect(QRectF(-iw / 2 - 18, -ih / 2 - 20, iw + 28, ih + 92), white)
+    p.drawImage(QRectF(-iw / 2 - 4, -ih / 2 - 6, iw, ih), to_qimage(before))
+    p.setPen(INK)
+    p.setFont(font(42))
+    p.drawText(QRectF(-iw / 2 - 4, ih / 2 - 4, iw, 72), Qt.AlignCenter, "原图")
+    p.end()
+    return q
+
+
 def on_meadow(sticker):
     """剪下来的画 + 种子菌，站在草地上合影"""
     q = logo_like(ASSETS / "home.jpg").convertToFormat(QImage.Format_RGB32)

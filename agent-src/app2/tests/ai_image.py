@@ -28,6 +28,8 @@ a = ap.parse_args()
 Path(a.out).mkdir(parents=True, exist_ok=True)
 im = cv2.imread(a.doodle or a.face)
 app = main.App(source=lambda: im, light=True)
+app.win.setProperty("width", 1920)
+app.win.setProperty("height", 1080)
 app.core.cfg = load_config()
 b = app.booth
 S.put(booted=True, phase="idle", online=True, aiPhotos=True, hasKey=True)

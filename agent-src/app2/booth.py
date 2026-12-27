@@ -7,6 +7,7 @@
   · 只有「AI 画」和「AI 变插画」会把照片发到云端，而且要老师先在设置里打开，同学每次再点「同意」。
   · 聊天里的「看一看」用云端大脑时也会发一张画面；摊位模式下，人脸先打码再发（brain.py）。
 """
+import json
 import random
 import re
 import threading
@@ -40,8 +41,19 @@ THEMES = [("ship", "太空船", "两个人一起坐在明亮的太空船驾驶�
           ("xmas", "圣诞小镇", "两个人在飘着雪花的圣诞小镇里一起堆雪人，旁边是挂满彩灯的圣诞树和小木屋")]
 PERSON = ("图1是{who}，图2是卡通角色「种子菌」。画一张皮克斯风格的 3D 动画电影画面：把{them}变成 3D 卡通人物，保留发型、脸型、五官特点、年龄感和笑容，"
           "衣服款式和颜色跟图1一样；种子菌保持图2的造型，蓝色蘑菇帽上有齿轮、加号和减号，头顶有两片绿芽。{scene}。两个人都开心地看着镜头，构图明亮温暖，适合儿童。画面里没有任何文字。")
-DOODLE = ("把图1这张手绘涂鸦变成一张精美的3D动画风格插画。保留涂鸦里的每一样东西，形状、位置、数量和歪歪扭扭的可爱特点都不变，加上鲜艳的颜色、材质和光影，"
-          "背景换成和内容相配的场景，适合儿童。画面里没有文字，没有纸张，没有桌面，没有手。")
+LOOK = ("同学把这张图举到镜头前面，接下来要照着它画一张插画。请如实说出图里有什么，看不清的不写，不要猜，不要编。只输出 JSON，不要别的字：\n"
+        '{"kind": "drawing 或 photo", "people": 0, "things": "", "short": ""}\n'
+        "kind：主要内容是画在纸上或板子上的画，填 drawing；拍的是人、玩具、实物、印刷的图片或屏幕，填 photo。\n"
+        "people：图里有几个真人。露出脸才算，只露出手不算，画在纸上的人也不算。\n"
+        "things：逐个写出每样东西是什么、有几个、在画面的哪个位置、朝哪边、什么颜色、在做什么；写着字就把字抄下来。画在纸上的东西，如果只有黑色、灰色的线，那是没涂色的轮廓，不要写黑色或灰色；用彩色画的才写颜色。纸、桌子和拿纸的手不用写。边上只露出一小块、看不出是什么的也不用写，不要当成数字或文字。150 字以内。\n"
+        "short：主要是什么，10 个字以内。")
+SAME = "图1里的每一样东西都要画出来，种类、数量、形状、位置、大小、朝向、表情和动作都跟图1一样，不能漏掉，也不添加图1里没有的人物、动物和物品。"
+DRAWING = ("图1是同学画在纸上的一幅画{things}。照着图1画一张皮克斯风格的3D动画电影画面，圆润立体，光影柔和，构图跟图1一样。" + SAME +
+           "保留歪歪扭扭的可爱特点。只用黑线画的东西是还没涂色，请配上明亮鲜艳的颜色，不要画成黑色或灰色；用彩色笔画的，颜色不变。背景是跟内容相配的简单场景，铺满整个画面，"
+           "不要出现纸张、桌面和拿纸的手。图1里写着字就照原样写，没有字就不要加字。适合儿童。")
+PHOTO = ("图1是现场拍的一张照片{things}。把图1整张重新画成一张皮克斯风格的3D动画电影画面，圆润立体，光影柔和，构图跟图1一样。" + SAME +
+         "真人变成3D卡通人物，保留发型、脸型、年龄感、表情和姿势，衣服的款式和颜色跟图1一样；手里举着画的话，画上的内容也照原样画出来，涂上鲜艳的颜色。"
+         "背景照着图1画，可以更干净、更明亮。图1里写着字就照原样写，没有字就不要加字。适合儿童。")
 REWRITE = ("同学想让 AI 把自己和好朋友「种子菌」画进一个场景，他说：「{want}」。请改写成一句 60 字以内的画面描述，以「两个人」开头，积极、安全、适合小学生的卡通幻想场景，"
            "不改变他们的衣服，不出现真实存在的人物、品牌、真实地点、武器、暴力、恐怖或任何不适合儿童的内容。如果想法本身不合适，只回答「换一个」。只输出这一句话。")
 
@@ -616,17 +628,32 @@ class Booth(QObject):
         S.put(round=i - 1, panels=S.get("panels")[:i - 2])
 
     # ---------------------------------------------------------------- 涂鸦变变变
+    def _sharpest(self, n=8):
+        """连着看几帧，挑最清楚的一张（举着纸的手会抖，只拍一张常常是糊的）→ 虚线框里的画面，字是正的"""
+        best, last = None, 0
+        for _ in range(n):
+            last, f = self.cam.wait(last)
+            if f is None:
+                continue
+            x, y, w, h = (int(v * f.shape[1] / 1920) for v in GUIDE)  # 框在正中间，左右翻不翻转都是同一块
+            g = f[y:y + h, x:x + w]
+            s = cv2.Laplacian(cv2.cvtColor(g, cv2.COLOR_BGR2GRAY), cv2.CV_32F).var()
+            if best is None or s > best[0]:
+                best = s, g.copy()
+        if best is None:
+            raise TimeoutError("摄像头没有画面")
+        return best[1]
+
     def _shoot_doodle(self, turn):
         if not self._count(turn):
             return
-        self._snap()
+        pic = self._sharpest()
+        S.bump("flash")
+        self._sound("shutter")
         if turn != self.turn:
             return
-        f = cv2.flip(self.raw, 1)  # 纸上的字和画要翻回正的
-        x, y, w, h = (int(v * f.shape[1] / 1920) for v in GUIDE)
-        x = f.shape[1] - x - w
-        self.before = f[y:y + h, x:x + w].copy()
-        S.put(shot="", sticker=SHOTS.add(fx.to_qimage(self.before)), stage="choose")
+        self.before = pic
+        S.put(shot="", sticker=SHOTS.add(fx.to_qimage(pic)), stage="choose")
         self.core.say("画得真棒！想让它动起来，还是变成插画？", keep=True)
 
     @Slot()
@@ -657,12 +684,38 @@ class Booth(QObject):
         if self._ai_ready():
             S.put(ask="doodle")
 
+    def _see(self, img):
+        """先请视觉模型看清楚图里有什么，再写画图的要求：照着拍到的画，不让它自己编。→ (要求, 屏幕上的话)"""
+        d = {}
+        try:
+            t = cloud_image.look(self.core.cfg["cloud"], img, LOOK)
+            d = json.loads(t[t.index("{"):t.rindex("}") + 1])
+        except Exception as e:  # 没看成也能画，只是少了一句说明
+            print(f"[doodle-look] {e!r}", flush=True)
+        things, short = (str(d.get(k) or "").strip(" 。\n") for k in ("things", "short"))
+        people = int(d["people"]) if str(d.get("people", "")).isdigit() else 0
+        paper = d["kind"] == "drawing" if d.get("kind") in ("drawing", "photo") else fx.cut_doodle(img) is not None
+        print(f"[doodle] {'画' if paper else '照片'}，真人 {people} 个，说明 {len(things)} 字", flush=True)
+        if paper and not people:
+            return DRAWING.format(things=f"，画的是：{things[:300]}" if things else ""), f"我看到了{short}，正在上色…" if 0 < len(short) <= 12 else "正在给你的画上色…"
+        return PHOTO.format(things=f"，拍到的是：{things[:300]}" if things else ""), "正在照着画…"
+
     def _draw_doodle(self, turn):
-        S.put(busy="正在给你的画上色…", error="")
+        S.put(busy="正在仔细看…", error="")
         self.core.say("我去请云端的画家帮忙，大概要十秒哦。", keep=True)
         src = self.before
         try:
-            img = self._image(DOODLE, [src])
+            k = 1280 / src.shape[1]
+            big = cv2.resize(src, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC) if k > 1 else src  # 框里只有 667x487，放大以后 AI 看得更清楚
+            prompt, busy = self._see(big)
+            if turn != self.turn:
+                return
+            S.put(busy=busy)
+            img = self._image(prompt, [big], cloud_image.size_like(src))
+        except cloud_image.Blocked:
+            if turn == self.turn:
+                S.put(busy="", error="这个画面画不了，换一个好玩的吧")
+            return
         except Exception as e:
             print(f"[ai-image-error] {e!r}", flush=True)
             if turn == self.turn:
@@ -671,7 +724,7 @@ class Booth(QObject):
         if turn != self.turn:
             return
         self._sound("magic")
-        self._show(fx.to_qimage(img), "涂鸦变变变")
+        self._show(fx.before_after(src, img), "涂鸦变变变")
         self.core.say("看，你的画变成插画啦！", keep=True)
 
     # ---------------------------------------------------------------- 保存、作品墙、扫码带走

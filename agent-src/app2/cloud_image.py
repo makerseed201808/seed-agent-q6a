@@ -55,6 +55,23 @@ def to_data_url(img, long_side=1280, quality=92):
     return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()
 
 
+def size_like(img, area=1280 * 860):
+    """跟原图一样的宽高比，这样画出来的构图才对得上（接口要求总像素在 768*768 和 2048*2048 之间，宽高比在 1:8 和 8:1 之间）"""
+    h, w = img.shape[:2]
+    r = min(8.0, max(0.125, w / h))
+    return f"{round((area * r) ** 0.5 / 8) * 8}*{round((area / r) ** 0.5 / 8) * 8}"
+
+
+def look(cloud, img, question, timeout=12):
+    """请云端的视觉模型看一眼图片，返回它说的话。cloud 是设置里的 cloud 那一段"""
+    body = {"model": cloud.get("vision_model") or "qwen3-vl-plus", "max_tokens": 500, "temperature": 0.1, "messages": [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": to_data_url(img)}}, {"type": "text", "text": question}]}]}
+    req = urllib.request.Request(cloud["base_url"].rstrip("/") + "/chat/completions", data=json.dumps(body, ensure_ascii=False).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + cloud["api_key"]})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)["choices"][0]["message"]["content"]
+
+
 def generate(key, model, prompt, images=(), size="1280*720", negative="", extend=False, timeout=180):
     """images: BGR 数组列表（0～3 张）。返回 (BGR 图片, 用时秒数)。"""
     content = [{"image": to_data_url(i)} for i in images] + [{"text": prompt}]

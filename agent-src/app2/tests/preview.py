@@ -1,6 +1,6 @@
 """界面预览：用图片代替摄像头，把每个页面走一遍并截图，不加载语音模型，也不联网。
 
-  python tests/preview.py 输出文件夹 人像图片… [--doodle 涂鸦图片] [--only home,mirror]
+  python tests/preview.py 输出文件夹 人像图片… [--doodle 涂鸦图片] [--doodle-ai 插画] [--only home,mirror]
 图片必须是 1280x720。请用自己画的或虚构的人像，不要用同学的照片。
 """
 import argparse
@@ -14,6 +14,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("out")
 ap.add_argument("faces", nargs="+")
 ap.add_argument("--doodle")
+ap.add_argument("--doodle-ai", help="AI 画好的插画（没有就用原图代替）")
 ap.add_argument("--only", default="")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
@@ -32,6 +33,9 @@ doodle = cv2.imread(a.doodle) if a.doodle else None
 now = {"i": 0}
 app = main.App(source=lambda: ims[now["i"] % len(ims)], light=True)
 b, core = app.booth, app.core
+if app.app.platformName() == "offscreen":  # 没有屏幕也能跑：QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software（阴影不会画出来）
+    app.win.setProperty("width", 1920)
+    app.win.setProperty("height", 1080)
 b._sound = lambda *_: None
 S.put(windowed=False, booted=True, phase="idle", brain="cloud", brainName="qwen-plus", hasKey=True, online=True)
 
@@ -120,8 +124,11 @@ def steps():
             b.before = cv2.resize(doodle, (1280, 720))[40:690, 200:1080].copy()
             S.put(stage="choose", sticker=SHOTS.add(fx.to_qimage(b.before)))
         yield "doodle_choose", 0.9, choose
+        yield "doodle_consent", 0.6, lambda: S.put(ask="doodle")
+        S.put(ask="")
         yield "doodle_alive", 2.0, b.alive
         yield "doodle_meadow", 1.0, b.snapAlive
+        yield "doodle_ai", 1.0, lambda: b._show(fx.before_after(b.before, cv2.imread(a.doodle_ai) if a.doodle_ai else b.before), "涂鸦变变变")
     yield "wall_empty", 0.9, lambda: b.open("wall")
     yield "settings", 0.9, lambda: b.open("settings")
     yield "teacher", 0.6, lambda: S.put(aiPhotos=False, gate="ai")

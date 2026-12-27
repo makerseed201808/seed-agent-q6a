@@ -57,7 +57,7 @@ Item {
                 Rectangle { id: k2; anchors.fill: parent; radius: 50; color: "#ffffff" }
                 Icon { x: 54; y: 65; width: 120; height: 120; name: st.aiPhotos ? "brush" : "lock"; color: Theme.blue; weight: 1.8 }
                 Txt { x: 220; y: 58; text: "变成插画"; bold: true; font.pixelSize: 58 }
-                Txt { x: 220; y: 144; text: st.aiPhotos ? "请云端的画家来上色" : "要请老师先打开 AI 画"; font.pixelSize: 36; color: Theme.grey }
+                Txt { x: 220; y: 144; text: st.aiPhotos ? "请云端的画家照着画" : "要请老师先打开 AI 画"; font.pixelSize: 36; color: Theme.grey }
                 MouseArea { id: a2; anchors.fill: parent; onClicked: st.aiPhotos ? booth.askDoodle() : (st.gate = "ai") }
             }
             Btn { icon: "redo"; text: "重新拍"; onClicked: booth.again() }
