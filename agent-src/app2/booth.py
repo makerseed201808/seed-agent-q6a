@@ -17,7 +17,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, Slot
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, Signal, Slot
 from PySide6.QtGui import QImage
 
 import cloud_image
@@ -40,7 +40,7 @@ THEMES = [("ship", "太空船", "两个人一起坐在明亮的太空船驾驶�
           ("robot", "机器人工坊", "两个人在温馨的机器人工坊里，一起组装一个圆滚滚的可爱小机器人，桌上有齿轮和零件"),
           ("xmas", "圣诞小镇", "两个人在飘着雪花的圣诞小镇里一起堆雪人，旁边是挂满彩灯的圣诞树和小木屋")]
 PERSON = ("图1是{who}，图2是卡通角色「种子菌」。画一张皮克斯风格的 3D 动画电影画面：把{them}变成 3D 卡通人物，保留发型、脸型、五官特点、年龄感和笑容，"
-          "衣服款式和颜色跟图1一样；种子菌保持图2的造型，蓝色蘑菇帽上有齿轮、加号和减号，头顶有两片绿芽。{scene}。两个人都开心地看着镜头，构图明亮温暖，适合儿童。画面里没有任何文字。")
+          "衣服款式和颜色跟图1一样；种子菌保持图2的造型：高高的蓝色蘑菇帽上有白色的齿轮、加号、减号和白色弧线，米白色的身体，小小的黑眼睛，围着橙色围巾，头顶没有叶子。{scene}。两个人都开心地看着镜头，构图明亮温暖，适合儿童。画面里没有任何文字。")
 LOOK = ("同学把这张图举到镜头前面，接下来要照着它画一张插画。请如实说出图里有什么，看不清的不写，不要猜，不要编。只输出 JSON，不要别的字：\n"
         '{"kind": "drawing 或 photo", "people": 0, "things": "", "short": ""}\n'
         "kind：主要内容是画在纸上或板子上的画，填 drawing；拍的是人、玩具、实物、印刷的图片或屏幕，填 photo。\n"
@@ -64,6 +64,7 @@ INTRO = {"mirror": "欢迎来到变身魔镜！张开嘴巴，看看会喷出什
          "doodle": "把你的画举到镜头前面，我能让它活过来！", "wall": "这里都是大家的作品。"}
 PK = ["蓝队赢啦！", "橙队赢啦！", "打成平手，太有默契啦！"]
 CLOSER = "再靠近一点更清楚"  # 脸太小，放大以后会糊
+SCAN = ["用手机相机扫一扫，先连上我的 WiFi。", "连上啦！再扫一次，照片就到手机里了。"]
 SNAPPED = ["咔嚓！这张太好玩了！", "拍好啦，你看看！", "哈哈，好可爱！", "这张我喜欢！"]
 
 
@@ -101,11 +102,14 @@ def jpeg(q, quality=92):
 
 
 class Booth(QObject):
+    _shared = Signal(object)  # 后台线程 → 界面线程：扫码的消息
+
     def __init__(self, camera, core):
         super().__init__()
         self.cam, self.core = camera, core
         core.booth = self
         core.open_app.connect(self.open)
+        self._shared.connect(self._on_share)
         self.turn, self.running = 0, True
         self.req, self.got = False, threading.Event()
         self.raw = self.face = self.result = None
@@ -120,6 +124,7 @@ class Booth(QObject):
         self.sfx = None
         S.put(stickers=[{"id": n, "name": t} for n, t, _ in fx.STICKERS], scenes=[{"id": s[0], "name": s[1]} for s in fx.SCENES],
               themes=[{"id": t[0], "name": t[1]} for t in THEMES], stories=[s["title"] for s in stories.STORIES])
+        self._ai_left()        # 设置页要显示今天还能画几张
         threading.Thread(target=self._loop, daemon=True).start()
         self.gest = Gestures(camera, self._gesture)
         self.gest.start()
@@ -129,7 +134,7 @@ class Booth(QObject):
         out = list(INTRO.values()) + SNAPPED + ["我在！", "要不要把这张照片发给云端的画家？", "好嘞，我去找云端的画家，大概要十几秒哦。", "画好啦！快看看我们俩！",
                                                "选一个你想去的地方，拍张照，我把我们俩画进去！", "漫画完成啦！你就是大明星！", "画得真棒！想让它动起来，还是变成插画？",
                                                "哇，它活过来啦！跟着它一起跳吧！", "我去请云端的画家帮忙，大概要十秒哦。", "看，你的画变成插画啦！", "好主意！拍张照，我们就出发！"]
-        out += PK + ["两个人一左一右站好，准备开始！", "画好啦！快看看我们几个！"] + [n + "！" for _, n in EXPR] + [self._praise(n) for n in range(16)]
+        out += SCAN + PK + ["两个人一左一右站好，准备开始！", "画好啦！快看看我们几个！"] + [n + "！" for _, n in EXPR] + [self._praise(n) for n in range(16)]
         for s in stories.STORIES:
             out += [f"第{'一二三四'[i]}格，{p['pose']}。" for i, p in enumerate(s["panels"])]
         return out
@@ -178,7 +183,7 @@ class Booth(QObject):
         self.cam.fps = FPS if page in LIVE else 6
         self.gest.active = page in ("mirror", "studio")
         S.put(page=page, tab="live", pick=0, count=0, shot="", shotTitle="", saved=False, busy="", error="", ask="", tip="", stage="",
-              target="", targetName="", score=0.0, left=1.0, round=0, stars=[], pair=False, score2=0.0, stars2=[], story={}, panels=[], sticker="", qr="", qrText="", custom="",
+              target="", targetName="", score=0.0, left=1.0, round=0, stars=[], pair=False, score2=0.0, stars2=[], story={}, panels=[], sticker="", share="", qr="", qrText="", custom="",
               attract=0, gate="", zoom="", logOpen=False)
         if page == "comic":
             S.put(stage="pick")
@@ -220,7 +225,7 @@ class Booth(QObject):
         self.share.stop()
         page = S.get("page")
         self.before, self.sticker, self.panels, self.game = None, None, [], None
-        S.put(shot="", saved=False, busy="", error="", ask="", count=0, qr="", qrText="", sticker="", panels=[], round=0, stars=[], score=0.0, left=1.0,
+        S.put(shot="", saved=False, busy="", error="", ask="", count=0, share="", qr="", qrText="", sticker="", panels=[], round=0, stars=[], score=0.0, left=1.0,
               stage={"comic": "pick", "faces": "ready", "doodle": "aim"}.get(page, ""))
 
     # ---------------------------------------------------------------- 画面线程
@@ -769,7 +774,7 @@ class Booth(QObject):
     @Slot(int)
     def openWork(self, i):
         w = S.get("works")[i]
-        S.put(pick=i, shot=w["url"], shotTitle=w["name"], saved=True, stage="view", qr="", qrText="")
+        S.put(pick=i, shot=w["url"], shotTitle=w["name"], saved=True, stage="view", share="", qr="", qrText="")
 
     @Slot()
     def askDelete(self):
@@ -799,16 +804,52 @@ class Booth(QObject):
             data = self._work_path(S.get("pick")).read_bytes()
         else:
             data = jpeg(SHOTS.of(url))
-        link = self.share.start(data)
-        if link is None:
-            toast("没有连上网络，不能扫码")
-            return
-        S.put(qr=SHOTS.add(qr_image(link)), qrText=link)
+        no = self.share.begin()
+        S.put(share="opening", qr="", qrText="", qrWifi="", wifiName="", wifiPass="", phones=0)
+        threading.Thread(target=self._open_share, args=(no, data), daemon=True).start()
+
+    def _open_share(self, no, data):
+        try:
+            m = self.share.start(no, data, self._shared.emit)
+        except Exception as ex:  # noqa: BLE001  不管出什么错，窗口都不能一直转圈
+            print(f"[share-error] {ex!r}", flush=True)
+            m = {"no": no, "bad": "没有打开，再点一次扫码吧"}
+        self._shared.emit(m)
+
+    @Slot(object)
+    def _on_share(self, m):
+        """热点和照片网页的消息。share 的几种样子：opening 正在打开 → join 等手机连 WiFi → scan 连上了，等它打开照片 → done 照片打开了；
+        lan 没有热点，手机要和板子连同一个 WiFi"""
+        if m is None or m["no"] != self.share.no:
+            return  # 窗口已经关掉了
+        if "link" in m:
+            S.put(qr=SHOTS.add(qr_image(m["link"], edge=2)), qrText=m["link"], wifiName=m.get("ssid") or m["wifi"])
+            if "ssid" in m:
+                p = m["password"]
+                S.put(qrWifi=SHOTS.add(qr_image(f"WIFI:T:WPA;S:{m['ssid']};P:{p};;", edge=2)), wifiPass=f"{p[:4]} {p[4:]}", share="join")
+                self.core.say(SCAN[0], keep=True)
+            else:
+                S.put(share="lan")
+        elif "phones" in m:
+            S.put(phones=m["phones"])
+            if m["phones"] and S.get("share") == "join":
+                S.put(share="scan")
+                self.core.say(SCAN[1], keep=True)
+        elif "got" in m:
+            if S.get("share") != "done":
+                S.put(share="done")
+                self.core.touch()  # 从现在起再等一分钟，没人了就回主页
+        elif "gone" in m:
+            self.closeShare()
+            toast("照片 WiFi 断开了，再点一次扫码吧")
+        else:
+            S.put(share="")
+            toast(m.get("bad") or "没有连上网络，不能扫码")
 
     @Slot()
     def closeShare(self):
         self.share.stop()
-        S.put(qr="", qrText="")
+        S.put(share="", qr="", qrText="", qrWifi="")
 
     # ---------------------------------------------------------------- 语音口令
     def voice(self, text):

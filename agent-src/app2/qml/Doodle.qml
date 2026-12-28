@@ -72,7 +72,7 @@ Item {
         property real t: 0
         NumberAnimation on t { running: party.visible; from: 0; to: 2 * Math.PI; duration: 1500; loops: Animation.Infinite }
         Image { // 影子
-            source: "../assets/mascot/m_shadow.png"; mipmap: true
+            source: "../assets/doodle_shadow.png"; mipmap: true
             width: Math.min(820, art.width * 0.95) * (1 - 0.25 * actor.up); height: 100
             x: 800 - width / 2 + actor.dx; y: 940; opacity: 1 - 0.4 * actor.up
         }

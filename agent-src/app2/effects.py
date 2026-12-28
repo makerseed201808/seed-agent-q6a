@@ -144,7 +144,7 @@ class Mirror:
 #   crack  蛋壳上的裂口，形状直接从图里取
 #   window 圆形舷窗，能看到头和肩膀
 #   alive  会说话的水果：只有眼睛、眉毛、嘴巴是真的（中心 x、y、脸高）
-SCENES = [("seed", "变成种子菌", (960, 652, 126, 158), "hole"), ("sunflower", "向日葵", (960, 530, 236, 290), "hole"),
+SCENES = [("seed", "变成种子菌", (960, 674, 148, 184), "hole"), ("sunflower", "向日葵", (960, 530, 236, 290), "hole"),
           ("orange", "会说话的橙子", (966, 500, 560), "alive"), ("moon", "月亮晚安", (944, 508, 240, 296), "hole"),
           ("dino", "恐龙蛋", (958, 516, 214, 262), "crack"), ("snowman", "雪人", (945, 446, 178, 214), "hole"),
           ("astro", "太空舷窗", (960, 505, 424, 424), "window")]
@@ -160,34 +160,11 @@ class Scene:
 
     @staticmethod
     def _load(name):
-        if name != "seed":
-            im = cv2.imread(str(ASSETS / f"scenes/{name}.jpg"))
-            over = None
-            if name == "snowman":  # 雪是白的，帽子和围巾颜色鲜艳
-                over = cv2.GaussianBlur(np.clip((cv2.cvtColor(im, cv2.COLOR_BGR2HSV)[..., 1].astype(np.float32) - 95) / 40, 0, 1), (0, 0), 1.2)
-            return im, over
-        # 森林草地 + 去掉五官的种子菌
-        q = QImage(str(ASSETS / "scenes/forest.jpg")).convertToFormat(QImage.Format_RGB32)
-        cap = QImage(q.size(), QImage.Format_RGB32)
-        cap.fill(QColor("#000000"))
-        import json
-        pos = json.loads((ASSETS / "mascot/layers.json").read_text())
-        k, x0, y0 = 0.66, 960 - 500 * 0.66, 8
-        for target, names in ((q, ("shadow", "body", "armL", "armR", "sprout", "cap")), (cap, ("cap",))):
-            p = _painter(target)
-            for n in names:
-                im = QImage(str(ASSETS / f"mascot/m_{n}.png"))
-                if target is cap:  # 只要轮廓：涂成白色
-                    w = QImage(im.size(), QImage.Format_ARGB32_Premultiplied)
-                    w.fill(QColor("#ffffff"))
-                    pp = QPainter(w)
-                    pp.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-                    pp.drawImage(0, 0, im)
-                    pp.end()
-                    im = w
-                p.drawImage(QRectF(x0 + pos[n][0] * k, y0 + pos[n][1] * k, im.width() * k, im.height() * k), im)
-            p.end()
-        return to_bgr(q), to_bgr(cap)[..., 1].astype(np.float32) / 255
+        im = cv2.imread(str(ASSETS / f"scenes/{name}.jpg"))  # seed.jpg 由 art/layers.py 生成
+        over = None
+        if name == "snowman":  # 雪是白的，帽子和围巾颜色鲜艳
+            over = cv2.GaussianBlur(np.clip((cv2.cvtColor(im, cv2.COLOR_BGR2HSV)[..., 1].astype(np.float32) - 95) / 40, 0, 1), (0, 0), 1.2)
+        return im, over
 
     def plate(self, big):
         """洞口只算一次：背景（带一圈软边）、脸要乘的明暗、位置"""

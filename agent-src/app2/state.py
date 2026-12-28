@@ -62,7 +62,7 @@ S = Store(
     # 互动应用
     tab="live", pick=0, faces=0, tip="", count=0, flash=0, shot="", shotTitle="", saved=False, busy="", error="", ask="",
     stage="", target="", targetName="", score=0.0, left=1.0, round=0, stars=[], story={}, panels=[], sticker="", stories=[],
-    works=[], qr="", qrText="", toast="", toastTick=0, themes=[], scenes=[], stickers=[], custom="",
+    works=[], share="", qr="", qrText="", qrWifi="", wifiName="", wifiPass="", phones=0, toast="", toastTick=0, themes=[], scenes=[], stickers=[], custom="",
     logOpen=False, zoom="", gate="", windowed=False)
 
 

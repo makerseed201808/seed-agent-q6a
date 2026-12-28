@@ -92,7 +92,7 @@ class App:
                 self.win.setProperty("grabTo", str(ROOT / "screen.png"))
             elif name == "state":
                 now = time.monotonic()
-                d = {k: S.get(k) for k in ("page", "stage", "phase", "busy", "error", "ask", "tip", "faces", "brain", "online", "booth", "aiPhotos", "aiLeft", "aiLimit", "cameraText", "round", "stars", "stars2")}
+                d = {k: S.get(k) for k in ("page", "stage", "phase", "busy", "error", "ask", "tip", "faces", "brain", "online", "booth", "aiPhotos", "aiLeft", "aiLimit", "cameraText", "round", "stars", "stars2", "share", "phones", "wifiName")}
                 d |= {"touch_ago": round(now - self.core.last_touch), "person_ago": round(now - self.core.last_person), "talk_ago": round(now - self.core.last_talk), "shots": len(SHOTS.items)}
                 (ROOT / "state.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
             elif name == "ask":

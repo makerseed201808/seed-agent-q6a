@@ -91,18 +91,85 @@ Item {
         }
     }
 
-    // ---------------- 扫码带走
+    // ---------------- 扫码带走：先连上种子菌的 WiFi，再打开照片
+    component Code: Item {                  // 一步一张卡片。没轮到的那张不露出二维码，免得手机扫错
+        id: k
+        property int no
+        property string title
+        property string image
+        property string icon
+        property string cover               // 没轮到时，盖在上面的字
+        property string note
+        property string small
+        property bool on
+        property bool ok
+        signal picked
+        width: 690; height: 656
+        Rectangle { anchors.fill: parent; radius: 36; color: k.on ? Theme.sky : "#f5f8fa"; border.width: k.on ? 5 : 0; border.color: Theme.blue }
+        Rectangle {
+            x: 40; y: 32; width: 68; height: 68; radius: 34
+            color: k.ok ? Theme.green : k.on ? Theme.blue : "#b8c6d2"
+            Txt { visible: !k.ok; anchors.centerIn: parent; text: k.no; bold: true; color: "#ffffff"; font.pixelSize: 42 }
+            Icon { visible: k.ok; anchors.centerIn: parent; width: 48; height: 48; name: "check"; color: "#ffffff"; weight: 3 }
+        }
+        Txt { x: 130; y: 34; text: k.title; bold: true; font.pixelSize: 46; color: k.on || k.ok ? Theme.ink : Theme.grey }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 114; width: 424; height: 424; radius: 24; color: "#ffffff"
+            Image { visible: k.on; anchors.centerIn: parent; width: 412; height: 412; source: k.image; cache: false; smooth: false }
+            Icon { visible: !k.on; anchors.horizontalCenter: parent.horizontalCenter; y: 92; width: 130; height: 130; name: k.icon; color: k.ok ? Theme.green : "#b8c6d2"; weight: 1.8 }
+            Txt { visible: !k.on; anchors.horizontalCenter: parent.horizontalCenter; y: 254; horizontalAlignment: Text.AlignHCenter; lineHeight: 1.2; text: k.cover; color: Theme.grey; font.pixelSize: 32 }
+            Icon {                              // 热点还没打开：转圈
+                visible: k.on && k.image === ""; anchors.centerIn: parent; width: 110; height: 110; name: "redo"; color: Theme.blue; weight: 1.8
+                RotationAnimation on rotation { running: k.visible && k.image === ""; from: 0; to: 360; duration: 1100; loops: Animation.Infinite }
+            }
+        }
+        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 542; text: k.note; bold: true; font.pixelSize: 38; color: k.on || k.ok ? Theme.ink : Theme.grey }
+        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 594; text: k.small; font.pixelSize: 32; color: Theme.grey }
+        MouseArea { anchors.fill: parent; enabled: !k.on; onClicked: k.picked() }
+    }
     Item {
+        id: scan
         anchors.fill: parent
-        visible: st.qr !== ""
+        visible: st.share !== ""
+        readonly property bool lan: st.share === "lan" || st.share === "done" && st.qrWifi === ""   // 没有热点，手机和板子连同一个 WiFi
+        readonly property bool got: st.share === "done"
+        property int turned: 0              // 用手点开的那一张；0 = 跟着手机的进度走
+        readonly property int step: turned > 0 ? turned : st.share === "opening" || st.share === "join" ? 1 : 2
+        onVisibleChanged: turned = 0
+        Connections { target: st; function onValueChanged(key, value) { if (key === "phones" || key === "share") scan.turned = 0 } }
         Veil {}
         Panel {
+            visible: !scan.lan
             anchors.centerIn: parent
-            width: 1240; height: 680
+            width: 1520; height: 980
+            Txt { x: 60; y: 42; text: scan.got ? "照片打开啦！" : "扫两次，照片带回家"; bold: true; font.pixelSize: 58 }
+            Txt { anchors.right: parent.right; anchors.rightMargin: 60; y: 62; text: "二维码 5 分钟后失效"; font.pixelSize: 32; color: Theme.grey }
+            Code {
+                x: 60; y: 146; no: 1; title: "先连上我的 WiFi"; image: st.qrWifi; icon: "wifi"; on: scan.step === 1; ok: st.phones > 0
+                cover: "手机已经连上了\n换一台手机，点这里"
+                note: st.wifiName || "正在打开 WiFi…"; small: st.wifiPass ? "密码 " + st.wifiPass : ""
+                onPicked: scan.turned = 1
+            }
+            Code {
+                x: 770; y: 146; no: 2; title: "再打开照片"; image: st.qr; icon: "qr"; on: scan.step === 2; ok: scan.got
+                cover: "连上 WiFi 以后\n再扫这一个"
+                note: scan.got ? "长按照片，就能保存" : on ? "扫这个码，打开照片" : "手机连上以后再扫"; small: scan.got ? "存好了就点「好了」，手机恢复上网" : ""
+                onPicked: if (st.share !== "opening") scan.turned = 2
+            }
+            Txt { x: 60; y: 824; width: 1020; wrapMode: Text.Wrap; lineHeight: 1.25; font.pixelSize: 34; color: Theme.grey
+                text: "请用手机的相机扫，不要用微信扫。\n手机说“不能上网”，就选继续使用；照片打不开，就先关掉流量。" }
+            Btn { x: 1140; y: 836; implicitWidth: 320; kind: "blue"; icon: "check"; text: "好了"; onClicked: booth.closeShare() }
+        }
+        Panel {
+            visible: scan.lan
+            anchors.centerIn: parent
+            width: 1300; height: 680
             Image { x: 60; y: 70; width: 540; height: 540; source: st.qr; cache: false; smooth: false }
-            Txt { x: 660; y: 110; text: "扫一扫，带回家"; bold: true; font.pixelSize: 60 }
-            Txt { x: 660; y: 216; width: 520; wrapMode: Text.Wrap; lineHeight: 1.4; font.pixelSize: 38; color: Theme.grey; text: "手机要先连上和种子菌\n一样的 WiFi。\n二维码 5 分钟后失效。" }
-            Btn { x: 660; y: 480; implicitWidth: 420; kind: "blue"; icon: "check"; text: "好了"; onClicked: booth.closeShare() }
+            Txt { x: 660; y: 84; text: scan.got ? "照片打开啦！" : "扫一扫，带回家"; bold: true; font.pixelSize: 60 }
+            Txt { x: 660; y: 186; width: 580; wrapMode: Text.Wrap; lineHeight: 1.3; font.pixelSize: 38; color: Theme.grey
+                text: scan.got ? "长按照片，就能保存。" : "手机要先连上这个 WiFi：\n" + (st.wifiName || "和种子菌一样的 WiFi") + "\n用流量打不开。\n二维码 5 分钟后失效。" }
+            Btn { x: 660; y: 506; implicitWidth: 420; kind: "blue"; icon: "check"; text: "好了"; onClicked: booth.closeShare() }
         }
     }
 

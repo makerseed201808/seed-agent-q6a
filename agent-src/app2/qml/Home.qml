@@ -38,8 +38,8 @@ Item {
     // ---------------- 种子菌
     Mascot {
         id: seed
-        x: 34; y: 176
-        height: 740
+        x: 6; y: 206
+        height: 690
         mood: st.mood; phase: st.phase; level: st.level; gazeX: st.gazeX; gazeY: st.gazeY; dance: st.dance
         MouseArea { anchors.fill: parent; onClicked: core.poke() }
     }

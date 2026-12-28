@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import "."
 
-// 种子菌。身体是图片，五官是现画的，所以能做表情、眨眼、跟着人看、对口型。
+// 种子菌。身体是图片（art/layers.py 从设计图拆出来的），五官是现画的，所以能做表情、眨眼、跟着人看、对口型。
 // mood: neutral happy laugh sad surprised curious sleepy angry pout wink tilt    phase: idle listening thinking speaking sleep boot
 Item {
     id: m
@@ -14,19 +14,20 @@ Item {
     property int dance: 0           // 数字一变就跳一段舞
     property bool still: false      // 导出静态图时关掉动画
     property bool dancing: false
-    implicitHeight: 1390
-    implicitWidth: height * 1000 / 1390
+    implicitHeight: 910
+    implicitWidth: height * 718 / 910
 
     readonly property string face: phase === "sleep" ? "sleepy" : mood
     readonly property bool talking: phase === "speaking"
-    // 每种心情的五官参数：眼睛闭合度(左,右)、眼睛大小、眉毛(-1 八字 / 0 没有 / 1 倒八字 / 2 挑眉)、嘴巴宽、上唇、下唇、歪头
+    // 每种心情：左眼、右眼（0 睁 1 笑弯 2 睡着）、眼睛大小、眉毛（-1 八字 0 没有 1 倒八字 2 挑眉）、嘴巴宽、上唇、下唇、歪头、腮红
     readonly property var table: ({
-        neutral: [0, 0, 1, 0, 40, 22, 34, 0], happy: [0, 0, 1.03, 0, 54, 8, 92, 0], laugh: [1, 1, 1, 0, 74, 6, 138, 0],
-        sad: [0, 0, 0.98, -1, 40, -40, -30, 0], surprised: [0, 0, 1.16, 2, 34, -54, 66, 0], curious: [0, 0, 1.04, 2, 28, 14, 30, 5],
-        sleepy: [2, 2, 1, 0, 24, -12, 24, 0], angry: [0, 0, 0.95, 1, 40, -26, -16, 0], pout: [0, 0, 1, 0, 22, -30, 32, 0],
-        wink: [1, 0, 1.03, 0, 54, 8, 92, 3], tilt: [0, 0, 1.04, 0, 50, 10, 76, 15]
+        neutral: [0, 0, 1, 0, 20, 17, 17, 0, 0], happy: [0, 0, 1.05, 0, 25, 5, 44, 0, 1], laugh: [1, 1, 1, 0, 33, 3, 64, 0, 1],
+        sad: [0, 0, 0.96, -1, 19, -17, -17, 0, 0], surprised: [0, 0, 1.13, 2, 15, -22, 32, 0, 0], curious: [0, 0, 1.05, 2, 14, 7, 15, 5, 0],
+        sleepy: [2, 2, 1, 0, 11, -6, 12, 0, 0], angry: [0, 0, 0.95, 1, 18, -13, -13, 0, 0], pout: [0, 0, 1, 0, 9, -13, 14, 0, 0.8],
+        wink: [1, 0, 1.04, 0, 25, 5, 44, 3, 1], tilt: [0, 0, 1.04, 0, 23, 5, 36, 10, 0.7]
     })
     readonly property var f: table[face] || table.neutral
+    readonly property bool cheer: dancing || face === "laugh" || face === "surprised"   // 两只手都举起来
 
     onDanceChanged: if (dance > 0) danceAnim.restart()
 
@@ -41,8 +42,8 @@ Item {
     }
     SequentialAnimation on wag {
         running: !m.still && m.visible; loops: Animation.Infinite
-        NumberAnimation { to: 1; duration: 1100; easing.type: Easing.InOutSine }
-        NumberAnimation { to: -1; duration: 1100; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: m.cheer || m.face === "happy" ? 420 : 1100; easing.type: Easing.InOutSine }
+        NumberAnimation { to: -1; duration: m.cheer || m.face === "happy" ? 420 : 1100; easing.type: Easing.InOutSine }
     }
     Timer {
         running: !m.still && m.visible; repeat: true; interval: 2600
@@ -62,8 +63,8 @@ Item {
         ParallelAnimation {
             SequentialAnimation {
                 loops: 8
-                NumberAnimation { target: m; property: "sway"; to: 13; duration: 210; easing.type: Easing.InOutSine }
-                NumberAnimation { target: m; property: "sway"; to: -13; duration: 420; easing.type: Easing.InOutSine }
+                NumberAnimation { target: m; property: "sway"; to: 11; duration: 210; easing.type: Easing.InOutSine }
+                NumberAnimation { target: m; property: "sway"; to: -11; duration: 420; easing.type: Easing.InOutSine }
                 NumberAnimation { target: m; property: "sway"; to: 0; duration: 210; easing.type: Easing.InOutSine }
             }
             SequentialAnimation {
@@ -74,6 +75,12 @@ Item {
         }
         PropertyAction { target: m; property: "dancing"; value: false }
     }
+
+    // ---- 手：平时叉腰，高兴时挥右手，大笑和跳舞时两只手都举起来
+    property real liftL: cheer ? 1 : 0
+    property real liftR: cheer || face === "happy" ? 1 : 0
+    Behavior on liftL { enabled: !m.still; NumberAnimation { duration: 170; easing.type: Easing.OutQuad } }
+    Behavior on liftR { enabled: !m.still; NumberAnimation { duration: 170; easing.type: Easing.OutQuad } }
 
     component Layer: Image {
         property string part
@@ -86,137 +93,138 @@ Item {
         id: e
         property real shut: 0        // 0 睁开  1 笑成弯月  2 睡着
         property real grow: 1
-        width: 108; height: 140
         readonly property bool open: shut === 0
+        rotation: open ? -3 : 0
         Item {
             visible: e.open
             anchors.fill: parent
-            transform: Scale { origin.x: 54; origin.y: 78; xScale: e.grow; yScale: e.grow * (1 - 0.92 * m.blink) }
-            Rectangle { width: 108; height: 108; radius: 54; color: Theme.ink; antialiasing: true; transform: Scale { yScale: 140 / 108 } }
-            Rectangle { x: 15 + m.gazeX * 7; y: 19 + m.gazeY * 6; width: 42; height: 42; radius: 21; color: "#ffffff"; antialiasing: true }
-            Rectangle { x: 66 + m.gazeX * 7; y: 92 + m.gazeY * 6; width: 20; height: 20; radius: 10; color: "#ccffffff"; antialiasing: true }
+            transform: Scale { origin.x: e.width / 2; origin.y: e.height * 0.56; xScale: e.grow; yScale: e.grow * (1 - 0.92 * m.blink) }
+            Rectangle { width: e.width; height: width; radius: width / 2; color: "#242426"; antialiasing: true; transform: Scale { yScale: e.height / e.width } }
+            Rectangle {
+                x: e.width * 0.45 + m.gazeX * 3; y: e.height * 0.14 + m.gazeY * 3
+                width: e.width * 0.38; height: width; radius: width / 2; color: "#fdfdfd"; antialiasing: true; transform: Scale { yScale: 1.28 }
+            }
         }
         Shape {
             visible: !e.open
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: Theme.ink; strokeWidth: 21; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                startX: 8; startY: e.shut === 1 ? 88 : 70
-                PathQuad { x: 100; y: e.shut === 1 ? 88 : 70; controlX: 54; controlY: e.shut === 1 ? 14 : 116 }
+                strokeColor: "#242426"; strokeWidth: 9; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                startX: 0; startY: e.shut === 1 ? 46 : 36
+                PathQuad { x: e.width; y: e.shut === 1 ? 46 : 36; controlX: e.width / 2; controlY: e.shut === 1 ? 10 : 58 }
             }
         }
     }
 
     component Brow: Rectangle {
         property real tilt: 0
-        width: 74; height: 17; radius: 8.5; color: Theme.ink; antialiasing: true
+        width: 32; height: 7.5; radius: 3.75; color: "#242426"; antialiasing: true
         rotation: tilt
         Behavior on rotation { NumberAnimation { duration: 180 } }
     }
 
+    component Cheek: Shape {
+        width: 72; height: 40
+        opacity: m.f[8]
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: 36; centerY: 20; centerRadius: 34; focalX: 36; focalY: 20
+                GradientStop { position: 0; color: "#80ff7a4a" }
+                GradientStop { position: 0.5; color: "#55ff7a4a" }
+                GradientStop { position: 1; color: "#00ff7a4a" }
+            }
+            startX: 0; startY: 20
+            PathArc { x: 72; y: 20; radiusX: 36; radiusY: 20 }
+            PathArc { x: 0; y: 20; radiusX: 36; radiusY: 20 }
+        }
+    }
+
     Item {
         id: canvas
-        width: 1000; height: 1390
-        scale: m.height / 1390
+        width: 718; height: 910
+        scale: m.height / 910
         transformOrigin: Item.TopLeft
 
-        Layer { part: "shadow"; x: 170; y: 1238; scale: 1 - 0.18 * m.hop; opacity: 1 - 0.35 * m.hop }
+        Layer { part: "shadow"; x: 0; y: 837; scale: 1 - 0.18 * m.hop; opacity: 1 - 0.35 * m.hop }
 
         Item {
             id: figure
-            width: 1000; height: 1390
-            y: -90 * m.hop
+            width: 718; height: 910
+            y: -58 * m.hop
             transform: [
-                Rotation { origin.x: 500; origin.y: 1290; angle: m.sway + (m.f[7] * 0.5) + (m.phase === "listening" ? 1.5 * m.wag : 0) }
+                Scale { origin.x: 365; origin.y: 872; yScale: 1 + 0.010 * m.breath + 0.03 * m.hop; xScale: 1 - 0.005 * m.breath },
+                Rotation { origin.x: 365; origin.y: 872; angle: m.sway + m.f[7] * 0.2 + (m.phase === "listening" ? 1.2 * m.wag : 0) }
             ]
+            Layer {
+                part: "upL"; x: 71; y: 583; opacity: m.liftL
+                transform: Rotation { origin.x: 250 - 71; origin.y: 668 - 583; angle: -34 * (1 - m.liftL) + (m.dancing ? -8 + 12 * m.wag : -5 + 5 * m.wag) }
+            }
+            Layer {
+                part: "upR"; x: 435; y: 583; opacity: m.liftR
+                transform: Rotation { origin.x: 480 - 435; origin.y: 668 - 583; angle: 34 * (1 - m.liftR) + (m.dancing ? 8 + 12 * m.wag : m.face === "happy" ? 8 + 11 * m.wag : 5 - 5 * m.wag) }
+            }
+            Layer { part: "armR"; x: 493; y: 625; opacity: 1 - m.liftR }
+            Layer { part: "body"; x: 206; y: 612 }
+            Layer { part: "armL"; x: 152; y: 623; opacity: 1 - m.liftL }
+
+            // ---- 帽子和头是一整块，脖子藏在围巾后面，所以能歪头、点头
             Item {
-                id: body
-                width: 1000; height: 1390
-                transform: Scale { origin.x: 500; origin.y: 1310; yScale: 1 + 0.012 * m.breath + 0.03 * m.hop; xScale: 1 - 0.006 * m.breath }
-                Layer { part: "body"; x: 205; y: 710 }
-                Layer {
-                    part: "armL"; x: 119; y: 1007
-                    transform: Rotation { origin.x: 175; origin.y: 60
-                        angle: m.dancing ? 60 + 30 * m.wag : m.face === "laugh" || m.face === "surprised" ? 48 + 7 * m.wag : m.phase === "listening" ? 24 : 3 * m.wag
-                        Behavior on angle { enabled: !m.dancing; SmoothedAnimation { velocity: 260 } } }
+                width: 718; height: 910
+                y: -3 * m.breath
+                transform: Rotation {
+                    origin.x: 365; origin.y: 615
+                    angle: m.f[7] * 0.8 + (m.dancing ? -0.45 * m.sway : m.phase === "thinking" ? 3 * m.wag : 0.7 * m.wag)
+                    Behavior on angle { enabled: !m.still && !m.dancing; SmoothedAnimation { velocity: 45 } }
                 }
-                Layer {
-                    part: "armR"; x: 681; y: 1007
-                    transform: Rotation { origin.x: 25; origin.y: 60
-                        angle: m.dancing ? -60 + 30 * m.wag : m.face === "laugh" || m.face === "surprised" ? -48 + 7 * m.wag : m.face === "happy" ? -52 + 16 * m.wag : 3 * m.wag
-                        Behavior on angle { enabled: !m.dancing; SmoothedAnimation { velocity: 260 } } }
-                }
-                // ---- 脸
+                Layer { part: "top"; x: 25; y: 31 }
                 Item {
                     id: head
-                    width: 1000; height: 1390
-                    x: m.gazeX * 16; y: m.gazeY * 10
-                    Behavior on x { SmoothedAnimation { velocity: 90 } }
-                    Behavior on y { SmoothedAnimation { velocity: 60 } }
-                    Repeater {
-                        model: [308, 692]
-                        Shape {
-                            required property real modelData
-                            x: modelData - 70; y: 1024 - 50; width: 140; height: 100
-                            opacity: m.face === "laugh" || m.face === "happy" || m.face === "wink" ? 1 : 0.75
-                            ShapePath {
-                                strokeWidth: -1
-                                fillGradient: RadialGradient {
-                                    centerX: 70; centerY: 50; centerRadius: 62; focalX: 70; focalY: 50
-                                    GradientStop { position: 0; color: "#78ff5a36" }
-                                    GradientStop { position: 0.45; color: "#58ff5a36" }
-                                    GradientStop { position: 1; color: "#00ff5a36" }
-                                }
-                                startX: 0; startY: 50
-                                PathArc { x: 140; y: 50; radiusX: 70; radiusY: 46 }
-                                PathArc { x: 0; y: 50; radiusX: 70; radiusY: 46 }
-                            }
-                        }
-                    }
-                    Eye { x: 380 - 54; y: 950 - 70; shut: m.f[0]; grow: m.f[2] }
-                    Eye { x: 620 - 54; y: 950 - 70; shut: m.f[1]; grow: m.f[2] }
-                    Brow { visible: m.f[3] !== 0; x: 343; y: m.f[3] === 2 ? 838 : 856; tilt: m.f[3] === -1 ? -20 : m.f[3] === 1 ? 22 : -6 }
-                    Brow { visible: m.f[3] !== 0; x: 583; y: m.f[3] === 2 ? 840 : 856; tilt: m.face === "curious" ? 20 : m.f[3] === -1 ? 20 : m.f[3] === 1 ? -22 : 6 }
+                    width: 718; height: 910
+                    x: m.gazeX * 9; y: m.gazeY * 5 + (m.phase === "thinking" ? -4 : 0)
+                    Behavior on x { SmoothedAnimation { velocity: 60 } }
+                    Behavior on y { SmoothedAnimation { velocity: 40 } }
+                    Cheek { x: 240; y: 531 }
+                    Cheek { x: 468; y: 529; scale: 0.92 }
+                    Eye { x: 312; y: 466.5; width: 43; height: 71; shut: m.f[0]; grow: m.f[2] }
+                    Eye { x: 457.5; y: 465.5; width: 37.5; height: 70; shut: m.f[1]; grow: m.f[2] }
+                    Brow { visible: m.f[3] !== 0; x: 317; y: m.f[3] === 1 ? 461 : 451; tilt: m.f[3] === -1 ? -16 : m.f[3] === 1 ? 20 : -6 }
+                    Brow { visible: m.f[3] !== 0; x: 461; y: m.f[3] === 1 ? 461 : 451; tilt: m.f[3] === -1 ? 16 : m.f[3] === 1 ? -20 : 8 }
                     Shape {
                         id: mouth
-                        x: 500; y: 1040
+                        x: 410.5; y: m.f[5] < -8 && !m.talking ? 540 : 526
                         width: 1; height: 1
                         preferredRendererType: Shape.CurveRenderer
-                        property real w: m.talking ? 40 + 12 * m.level : m.f[4]
-                        property real t: m.talking ? 12 - 16 * m.level : m.f[5]
-                        property real b: m.talking ? 26 + 100 * m.level : m.f[6]
+                        property real w: m.talking ? 17 + 6 * m.level : m.f[4]
+                        property real t: m.talking ? 7 - 9 * m.level : m.f[5]
+                        property real b: m.talking ? 14 + 46 * m.level : m.f[6]
                         Behavior on w { NumberAnimation { duration: 80 } }
                         Behavior on t { NumberAnimation { duration: 80 } }
                         Behavior on b { NumberAnimation { duration: 80 } }
                         ShapePath {
-                            strokeColor: "#7d2b22"; strokeWidth: 13; fillColor: "#7d2b22"
+                            strokeColor: "#242426"; strokeWidth: 7; fillColor: "#7d2b22"
                             capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                             startX: -mouth.w; startY: 0
                             PathCubic { x: mouth.w; y: 0; control1X: -mouth.w * 0.8; control1Y: mouth.t; control2X: mouth.w * 0.8; control2Y: mouth.t }
-                            PathCubic { x: -mouth.w; y: 0; control1X: mouth.w * 0.95; control1Y: mouth.b; control2X: -mouth.w * 0.95; control2Y: mouth.b }
+                            PathCubic { x: -mouth.w; y: 0; control1X: mouth.w * 0.8; control1Y: mouth.b; control2X: -mouth.w * 0.8; control2Y: mouth.b }
                         }
                         // 舌头：嘴张大了才看得见
                         ShapePath {
-                            strokeWidth: -1; fillColor: mouth.b > 62 ? "#ff8a70" : "transparent"
-                            startX: -mouth.w * 0.56; startY: mouth.b * 0.60
-                            PathCubic { x: mouth.w * 0.56; y: mouth.b * 0.60; control1X: -mouth.w * 0.36; control1Y: mouth.b * 0.40; control2X: mouth.w * 0.36; control2Y: mouth.b * 0.40 }
-                            PathCubic { x: -mouth.w * 0.56; y: mouth.b * 0.60; control1X: mouth.w * 0.36; control1Y: mouth.b * 0.79; control2X: -mouth.w * 0.36; control2Y: mouth.b * 0.79 }
+                            strokeWidth: -1; fillColor: mouth.b > 30 ? "#ff8a70" : "transparent"
+                            startX: -mouth.w * 0.5; startY: mouth.b * 0.58
+                            PathCubic { x: mouth.w * 0.5; y: mouth.b * 0.58; control1X: -mouth.w * 0.32; control1Y: mouth.b * 0.40; control2X: mouth.w * 0.32; control2Y: mouth.b * 0.40 }
+                            PathCubic { x: -mouth.w * 0.5; y: mouth.b * 0.58; control1X: mouth.w * 0.34; control1Y: mouth.b * 0.74; control2X: -mouth.w * 0.34; control2Y: mouth.b * 0.74 }
                         }
                     }
                 }
             }
-            // ---- 蘑菇帽和小芽
-            Item {
-                width: 1000; height: 1390
-                y: -7 * m.breath
-                transform: Rotation { origin.x: 500; origin.y: 830; angle: m.f[7] * 0.5 + 0.5 * m.wag }
-                Layer {
-                    part: "sprout"; x: 327; y: 100
-                    transform: Rotation { origin.x: 153; origin.y: 205; angle: (m.dancing ? 16 : m.phase === "thinking" ? 11 : 4) * m.wag }
-                }
-                Layer { part: "cap"; x: 83; y: 282 }
+            Layer {
+                part: "tail"; x: 428; y: 628
+                transform: Rotation { origin.x: 478 - 428; origin.y: 648 - 628; angle: m.dancing ? 7 * m.wag : 0.8 * m.wag }
             }
+            Layer { part: "band"; x: 209; y: 589 }
         }
     }
 }

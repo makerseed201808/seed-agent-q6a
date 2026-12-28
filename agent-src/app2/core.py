@@ -333,7 +333,8 @@ class Core(QObject):
         idle = now - max(self.last_touch, self.last_talk)
         if page != "home":
             alone = now - self.last_person > 20
-            if S.get("busy") == "" and (idle > 60 and alone or idle > 150):
+            # 还没有手机打开照片就不走：手机要先连 WiFi，一走链接就失效了。到期后 _tick 会把它关掉
+            if S.get("busy") == "" and S.get("share") in ("", "done") and (idle > 60 and alone or idle > 150):
                 self.booth.open("home", quiet=True)
             return
         if not quiet or S.get("ask") or S.get("gate") or S.get("logOpen") or S.get("zoom"):
@@ -368,6 +369,8 @@ class Core(QObject):
             # 闹钟在系统内核里，Python 的锁被卡住时也能响；开机后联网对时、时间突然往前跳，它也不会误响
             self.beat = now
             signal.alarm(25)
+        if S.get("share") and self.booth and self.booth.share.expired():
+            self.booth.closeShare()
         if S.get("booth") and S.get("booted") and self.booth:
             self._booth_tick(now)
         elif S.get("page") not in ("home", "settings") and self.booth and now - max(self.last_touch, self.last_talk, self.last_person) > 300:

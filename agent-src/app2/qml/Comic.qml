@@ -29,7 +29,7 @@ Item {
                 Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
                 RectangularShadow { anchors.fill: bg; radius: 44; blur: 40; offset.y: 12; color: Theme.shade }
                 Rectangle { id: bg; anchors.fill: parent; radius: 44; color: s.fresh ? Theme.orange : "#ffffff" }
-                Mascot { visible: !s.fresh; x: 40; y: 46; height: 310; still: true; mood: c.moods[s.index % 5] }
+                Mascot { visible: !s.fresh; x: 26; y: 60; height: 284; still: true; mood: c.moods[s.index % 5] }
                 Icon { visible: s.fresh; x: 70; y: 110; width: 170; height: 170; name: "sparkle"; color: "#ffffff"; weight: 1.6 }
                 Txt {
                     x: 268; width: 290; height: parent.height

@@ -1,6 +1,6 @@
 """界面预览：用图片代替摄像头，把每个页面走一遍并截图，不加载语音模型，也不联网。
 
-  python tests/preview.py 输出文件夹 人像图片… [--doodle 涂鸦图片] [--doodle-ai 插画] [--only home,mirror]
+  python tests/preview.py 输出文件夹 人像图片… [--doodle 涂鸦图片] [--doodle-ai 插画] [--ai-photo AI 照片] [--only home,mirror]
 图片必须是 1280x720。请用自己画的或虚构的人像，不要用同学的照片。
 """
 import argparse
@@ -15,6 +15,7 @@ ap.add_argument("out")
 ap.add_argument("faces", nargs="+")
 ap.add_argument("--doodle")
 ap.add_argument("--doodle-ai", help="AI 画好的插画（没有就用原图代替）")
+ap.add_argument("--ai-photo", help="AI 画好的照片")
 ap.add_argument("--only", default="")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
@@ -73,7 +74,12 @@ def steps():
         m = fx.Mirror()
         b._show(m.render(f, [fc], 0, 1.5), "变身魔镜 · 种子菌帽")
     yield "review", 1.0, shot
-    yield "share", 0.6, lambda: S.put(qr=SHOTS.add(qr_image("https://github.com/makerseed201808/seed-agent-q6a")))
+    qr = lambda t: SHOTS.add(qr_image(t, edge=2))  # noqa: E731
+    yield "share_open", 0.6, lambda: S.put(share="opening")
+    yield "share_join", 0.6, lambda: S.put(share="join", qrWifi=qr("WIFI:T:WPA;S:ZhongZiJun-000;P:00000000;;"), qr=qr("http://10.77.7.1/example"), wifiName="ZhongZiJun-000", wifiPass="0000 0000")
+    yield "share_scan", 0.6, lambda: S.put(share="scan", phones=1)
+    yield "share_done", 0.6, lambda: S.put(share="done")
+    yield "share_lan", 0.6, lambda: S.put(share="lan", qrWifi="", phones=0, wifiName="MyHome-5G")
     face(1)
     yield "studio", 1.8, lambda: (b.open("studio"), S.put(pick=1))
     yield "studio_seed", 1.5, lambda: S.put(pick=0)
@@ -82,6 +88,9 @@ def steps():
     yield "studio_ai", 0.8, lambda: (S.put(aiPhotos=True), b.setTab("ai"))
     yield "consent", 0.5, lambda: S.put(ask="photo")
     yield "drawing", 0.6, lambda: S.put(ask="", busy="正在画我们俩…")
+    S.put(busy="")
+    if a.ai_photo:
+        yield "ai_photo", 1.0, lambda: b._show(fx.to_qimage(cv2.imread(a.ai_photo)), "魔法照相馆 · 太空船")
     yield "faces_ready", 0.8, lambda: b.open("faces")
     face(2)
 

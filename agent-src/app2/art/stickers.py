@@ -1,8 +1,7 @@
 """魔镜贴纸。坐标约定：两眼中心在 (500,560)，两瞳孔相距 150，头顶约 y=275，嘴约 y=715，下巴约 y=820；导出的图片上方多留 160，所以图里两眼中心在 (500,720)。
 用法：python3 stickers.py 输出目录   （用本机 Chrome 渲染成透明 PNG）"""
-import json, math, pathlib, sys
+import math, pathlib, sys
 from concurrent.futures import ThreadPoolExecutor
-from PIL import Image
 from export import page, shot
 
 DEFS = """<defs>
@@ -102,13 +101,4 @@ if __name__ == "__main__":
     jobs += [(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">{s}</svg>', out / f"fx_{k}.png", 160, 160) for k, s in FX.items()]
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(lambda j: shot(page(j[0]), *j[1:]), jobs))
-    # 种子菌帽：直接用角色的伞盖和嫩芽（先运行 export.py，把它的输出目录作为第二个参数）
-    m = pathlib.Path(sys.argv[2]); pos = json.loads((m / "layers.json").read_text())
-    c = Image.new("RGBA", (1000, 1390))
-    for k in ("sprout", "cap"):
-        c.alpha_composite(Image.open(m / f"m_{k}.png").convert("RGBA"), tuple(pos[k]))
-    c = c.crop((0, 90, 1000, 830)).resize((700, 518), Image.LANCZOS)  # 伞盖宽约 580，伞沿压在额头上
-    s = Image.new("RGBA", (1000, 1160))
-    s.alpha_composite(c, (150, 100))
-    s.save(out / "s_seed.png")
     print(sorted(p.name for p in out.glob("*.png")))
