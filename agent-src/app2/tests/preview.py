@@ -23,12 +23,14 @@ os.makedirs(a.out, exist_ok=True)
 import cv2  # noqa: E402
 from PySide6.QtCore import QTimer  # noqa: E402
 
+import booth  # noqa: E402
 import effects as fx  # noqa: E402
 import main  # noqa: E402
 import vision  # noqa: E402
 from share import qr_image  # noqa: E402
 from state import S, SHOTS  # noqa: E402
 
+booth.WORKS = Path(a.out).resolve() / "works"  # 不碰板子上真正的作品
 ims = [cv2.flip(cv2.imread(f), 1) for f in a.faces]
 doodle = cv2.imread(a.doodle) if a.doodle else None
 now = {"i": 0}
@@ -42,6 +44,16 @@ S.put(windowed=False, booted=True, phase="idle", brain="cloud", brainName="qwen-
 
 
 one = None
+done, show = [], b._show
+
+
+def keep(*args):
+    """走过的成品留一份，最后挂到作品墙上"""
+    show(*args)
+    done.append((SHOTS.of(S.get("shot")).copy(), S.get("shotTitle")))
+
+
+b._show = keep
 
 
 def face(i):
@@ -139,7 +151,24 @@ def steps():
         yield "doodle_meadow", 1.0, b.snapAlive
         yield "doodle_ai", 1.0, lambda: b._show(fx.before_after(b.before, cv2.imread(a.doodle_ai) if a.doodle_ai else b.before), "涂鸦变变变")
     yield "wall_empty", 0.9, lambda: b.open("wall")
-    yield "settings", 0.9, lambda: b.open("settings")
+
+    def wall():
+        booth.WORKS.mkdir(parents=True, exist_ok=True)
+        for k, (q, title) in enumerate(done):
+            q.save(str(booth.WORKS / f"{time.strftime('%Y%m%d')}_{k:06d}_{title.replace(' · ', '-')}.jpg"), "JPG", 92)
+        b.open("home")
+        b.open("wall")
+    yield "wall", 1.5, wall
+
+    def settings():
+        from voice import HybridMouth
+        names = [f.read_text().split(":")[0].strip() for f in sorted(Path("/sys/class/video4linux").glob("video*/name"))]
+        cam, core.mouth = core.cam.device, HybridMouth(None)  # 只取名字：不打开摄像头，也不加载语音模型
+        core.mouth.configure(core.cfg)
+        core.cam.device = next((n for n in names if "iris" not in n.lower()), cam)
+        b.open("settings")
+        core.cam.device, core.mouth = cam, None
+    yield "settings", 0.9, settings
     yield "teacher", 0.6, lambda: S.put(aiPhotos=False, gate="ai")
     yield "attract", 1.0, lambda: (b.open("home"), S.put(booth=True), core.show("来和我比一比，谁的表情最夸张！", "wink"), S.put(attract=3))
 
